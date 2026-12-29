@@ -10,7 +10,7 @@ public static class EncryptedExport
     {
         PasswordRule.Check(password);
         var key = RandomNumberGenerator.GetBytes(SealedFile.KeySize);
-        var plain = data.ToJson();
+        var plain = (data with { Authorizations = [] }).ToJson(); // 授權只屬於這台電腦
         try { return SealedFile.Seal(FileKind.Export, plain, key, KeySlot.Create(password, key, kdf)); }
         finally
         {

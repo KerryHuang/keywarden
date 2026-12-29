@@ -1,0 +1,46 @@
+using System.Text;
+using Keywarden.Core.Broker;
+
+namespace Keywarden.Tests;
+
+public sealed class OutputMaskerTests
+{
+    static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);
+
+    static string Whole(string secret, byte[] input)
+    {
+        var m = new OutputMasker(secret);
+        return Encoding.UTF8.GetString([.. m.Push(input), .. m.Finish()]);
+    }
+
+    static string ByteByByte(string secret, byte[] input)
+    {
+        var m = new OutputMasker(secret);
+        return Encoding.UTF8.GetString([.. input.SelectMany(b => m.Push([b])), .. m.Finish()]);
+    }
+
+    [Theory]
+    [InlineData("secret", "x secret y secret", "x [已遮蔽] y [已遮蔽]")]
+    [InlineData("secret", "secre secreX", "secre secreX")]
+    [InlineData("aab", "aaab", "a[已遮蔽]")]
+    [InlineData("abab", "ababab", "[已遮蔽]ab")]
+    [InlineData("密碼字", "前密碼字後", "前[已遮蔽]後")]
+    [InlineData("", "abc", "abc")]
+    public void 整段與逐byte輸入的遮蔽結果相同(string secret, string input, string expected)
+    {
+        Assert.Equal(expected, Whole(secret, Bytes(input)));
+        Assert.Equal(expected, ByteByByte(secret, Bytes(input)));
+    }
+
+    [Fact]
+    public void UTF16輸出也遮蔽()
+    {
+        var m = new OutputMasker("secret");
+        byte[] result = [.. m.Push(Encoding.Unicode.GetBytes("x secret y")), .. m.Finish()];
+        Assert.Equal(-1, result.AsSpan().IndexOf(Encoding.Unicode.GetBytes("secret")));
+        Assert.StartsWith("x ", Encoding.Unicode.GetString(result));
+    }
+
+    [Fact]
+    public void 與密碼無關的輸出不延遲() => Assert.Equal(Bytes("hello\n"), new OutputMasker("secret").Push(Bytes("hello\n")));
+}

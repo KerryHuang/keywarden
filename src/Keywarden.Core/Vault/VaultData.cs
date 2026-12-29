@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Keywarden.Core.Broker;
 
 namespace Keywarden.Core.Vault;
 
@@ -31,6 +32,9 @@ public static class EntryKey
 /// <summary>保管檔的全部內容；不可變，每次修改回傳新的一份。</summary>
 public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, ImmutableArray<EnvironmentDef> Environments)
 {
+    /// <summary>不放在建構子：較早建立的保管檔沒有這個欄位，要能照常開啟。</summary>
+    public ImmutableArray<StandingAuthorization> Authorizations { get; init; } = [];
+
     const string IdAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
@@ -49,7 +53,24 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         return this with { Entries = Entries.SetItem(IndexOf(entry.Id), entry) };
     }
 
-    public VaultData Remove(string id) => this with { Entries = Entries.RemoveAt(IndexOf(id)) };
+    public VaultData Remove(string id) => this with { Entries = Entries.RemoveAt(IndexOf(id)), Authorizations = Authorizations.RemoveAll(a => a.Request.EntryId == id) };
+
+    public VaultData Authorize(UseRequest request, DateTimeOffset at)
+    {
+        if (!Matches(request)) throw new VaultRuleException("這筆帳密的主機、帳號或環境已變更，不能用舊紀錄授權");
+        if (FindEnvironment(request.Environment)!.AlwaysAsk) throw new VaultRuleException($"「{request.Environment}」設為每次都要核准，不能事先授權");
+        if (IsAuthorized(request)) return this;
+        return this with { Authorizations = Authorizations.Add(new(Guid.NewGuid().ToString("N"), request, at)) };
+    }
+
+    public VaultData Revoke(string id) => this with { Authorizations = Authorizations.RemoveAll(a => a.Id == id) };
+
+    /// <summary>要求必須與目前的帳密內容一致，且環境沒有設為每次都要核准。</summary>
+    public bool IsAuthorized(UseRequest request) =>
+        Matches(request) && !FindEnvironment(request.Environment)!.AlwaysAsk && Authorizations.Any(a => a.Request.Key == request.Key);
+
+    bool Matches(UseRequest r) =>
+        Entries.Any(e => e.Id == r.EntryId && e.Name == r.Name && e.Environment == r.Environment && e.Host == r.Host && e.Account == r.Account);
 
     /// <summary>oldName 為 null 表示新增；改名時一併更新使用它的帳密。</summary>
     public VaultData UpsertEnvironment(string? oldName, EnvironmentDef env)
@@ -59,7 +80,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         var old = oldName is null ? null : FindEnvironment(oldName) ?? throw new VaultRuleException($"沒有「{oldName}」這個環境");
         if (FindEnvironment(env.Name) is { } same && same != old) throw new VaultRuleException($"已經有「{same.Name}」這個環境");
         if (old is null) return this with { Environments = Environments.Add(env) };
-        return new([.. Entries.Select(e => e.Environment == old.Name ? e with { Environment = env.Name } : e)], Environments.Replace(old, env));
+        return this with { Entries = [.. Entries.Select(e => e.Environment == old.Name ? e with { Environment = env.Name } : e)], Environments = Environments.Replace(old, env) };
     }
 
     public VaultData RemoveEnvironment(string name)
@@ -87,7 +108,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         // 例外訊息可能夾帶內容片段，不往外傳
         try { data = JsonSerializer.Deserialize<VaultData>(json, Json); }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new VaultRuleException("資料內容不完整或格式錯誤"); }
-        if (data is null || data.Entries.IsDefault || data.Environments.IsDefault
+        if (data is null || data.Entries.IsDefault || data.Environments.IsDefault || data.Authorizations.IsDefault
             || data.Entries.Any(e => e is null || data.FindEnvironment(e.Environment) is null) || data.Entries.DistinctBy(e => e.Id).Count() != data.Entries.Length)
             throw new VaultRuleException("資料內容不完整或格式錯誤");
         return data;

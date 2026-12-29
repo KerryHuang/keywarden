@@ -27,7 +27,7 @@ public sealed record KeySlot(KdfParams Kdf, byte[] Salt, byte[] Nonce, byte[] Wr
 
 public sealed record OpenedFile(byte[] Plain, byte[] DataKey, KeySlot Slot);
 
-public enum FileKind { Vault, Export }
+public enum FileKind { Vault, Export, Audit }
 
 public sealed class SealedFileException(string message) : Exception(message);
 
@@ -95,7 +95,7 @@ public static class SealedFile
     static (Header, int End) ReadHeader(FileKind kind, byte[] file)
     {
         if (file.Length < PrefixSize || !file.AsSpan(0, 4).SequenceEqual(Magic(kind)))
-            throw new SealedFileException(kind == FileKind.Vault ? "這不是 keywarden 保管檔，或檔案已損壞" : "這不是 keywarden 匯出檔，或檔案已損壞");
+            throw new SealedFileException(kind == FileKind.Export ? "這不是 keywarden 匯出檔，或檔案已損壞" : "這不是 keywarden 保管檔，或檔案已損壞");
         var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
         if (length is <= 0 or > MaxHeaderSize || file.Length < PrefixSize + length + TagSize) throw new SealedFileException("檔案不完整或已損壞");
         Header header;
@@ -108,7 +108,7 @@ public static class SealedFile
         return (header, PrefixSize + length);
     }
 
-    static ReadOnlySpan<byte> Magic(FileKind kind) => kind == FileKind.Vault ? "KWV1"u8 : "KWX1"u8;
+    static ReadOnlySpan<byte> Magic(FileKind kind) => kind switch { FileKind.Vault => "KWV1"u8, FileKind.Export => "KWX1"u8, _ => "KWA1"u8 };
 
     // macOS 輸入法可能送出 NFD，先正規化，同一個密碼在兩個平台才會得到同一把金鑰
     internal static byte[] Derive(string password, byte[] salt, KdfParams kdf)

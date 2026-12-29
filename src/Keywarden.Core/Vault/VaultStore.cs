@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
+using Keywarden.Core.Broker;
 
 namespace Keywarden.Core.Vault;
 
@@ -18,9 +20,12 @@ public sealed record BackupInfo(string Path, DateTimeOffset CreatedAt);
 public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider time)
 {
     const int KeepBackups = 5;
+    static readonly TimeSpan KeepAudit = TimeSpan.FromDays(90);
+    static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
     const string Stamp = "yyyyMMddHHmmssfff";
 
     public string FilePath => Path.Combine(directory, "vault.kwv");
+    string AuditPath => Path.Combine(directory, "audit.kwa");
     string BackupDirectory => Path.Combine(directory, "backups");
 
     public bool Exists => File.Exists(FilePath);
@@ -53,7 +58,7 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     {
         var temp = FilePath + ".tmp";
         File.Copy(backup.Path, temp, true);
-        if (Exists) File.Move(FilePath, UniquePath(directory, "vault.damaged-"));
+        if (Exists) File.Move(FilePath, UniquePath(directory, "vault.damaged-", ".kwv"));
         File.Move(temp, FilePath);
     }
 
@@ -76,7 +81,7 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
         if (Exists)
         {
             Directory.CreateDirectory(BackupDirectory);
-            File.Copy(FilePath, UniquePath(BackupDirectory, "vault-"));
+            File.Copy(FilePath, UniquePath(BackupDirectory, "vault-", ".kwv"));
         }
         File.Move(temp, FilePath, true);
         DeleteBackups(KeepBackups);
@@ -85,6 +90,29 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     internal void DeleteBackups(int keep)
     {
         foreach (var old in ListBackups().Skip(keep)) File.Delete(old.Path);
+    }
+
+    /// <summary>舊到新。讀不出來就把檔案改名保留、從空的開始；紀錄壞掉不能擋住使用帳密。</summary>
+    internal List<AuditRecord> ReadAudit(byte[] key)
+    {
+        if (!File.Exists(AuditPath)) return [];
+        try
+        {
+            var plain = SealedFile.OpenWithKey(FileKind.Audit, File.ReadAllBytes(AuditPath), key).Plain;
+            return JsonSerializer.Deserialize<List<AuditRecord>>(plain, Json) ?? throw new JsonException();
+        }
+        catch (Exception e) when (e is SealedFileException or JsonException)
+        {
+            File.Move(AuditPath, UniquePath(directory, "audit.damaged-", ".kwa"));
+            return [];
+        }
+    }
+
+    internal void WriteAudit(IEnumerable<AuditRecord> records, byte[] key, KeySlot slot)
+    {
+        var oldest = time.GetUtcNow() - KeepAudit;
+        var plain = JsonSerializer.SerializeToUtf8Bytes(records.Where(r => r.At >= oldest).ToList(), Json);
+        AtomicFile.Write(AuditPath, SealedFile.Seal(FileKind.Audit, plain, key, slot));
     }
 
     byte[] ReadFile()
@@ -99,11 +127,11 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
         finally { CryptographicOperations.ZeroMemory(opened.Plain); }
     }
 
-    string UniquePath(string folder, string prefix)
+    string UniquePath(string folder, string prefix, string extension)
     {
         for (var at = time.GetUtcNow(); ; at = at.AddMilliseconds(1))
         {
-            var path = Path.Combine(folder, prefix + at.ToString(Stamp, CultureInfo.InvariantCulture) + ".kwv");
+            var path = Path.Combine(folder, prefix + at.ToString(Stamp, CultureInfo.InvariantCulture) + extension);
             if (!File.Exists(path)) return path;
         }
     }
@@ -148,10 +176,21 @@ public sealed class VaultSession : IDisposable
         PasswordRule.Check(newPassword);
         var key = RandomNumberGenerator.GetBytes(SealedFile.KeySize);
         var slot = _store.NewSlot(newPassword, key);
+        var audit = _store.ReadAudit(_key);
         _store.Write(_data, key, slot);
         CryptographicOperations.ZeroMemory(_key);
         (_key, _slot) = (key, slot);
         _store.DeleteBackups(0);
+        if (audit.Count > 0) _store.WriteAudit(audit, _key, _slot);
+    }
+
+    /// <summary>使用紀錄，舊到新。</summary>
+    public IReadOnlyList<AuditRecord> ReadAudit() { Check(); return _store.ReadAudit(_key); }
+
+    public void AppendAudit(AuditRecord record)
+    {
+        Check();
+        _store.WriteAudit([.. _store.ReadAudit(_key), record], _key, _slot);
     }
 
     public byte[] CopyDataKey() { Check(); return [.. _key]; }
