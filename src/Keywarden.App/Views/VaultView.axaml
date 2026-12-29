@@ -85,6 +85,8 @@
           </DockPanel>
         </Grid>
       </TabItem>
+      <TabItem Header="使用紀錄"><ContentControl x:Name="AuditHost" Margin="0,12,0,0" /></TabItem>
+      <TabItem Header="授權"><ContentControl x:Name="AuthorizationHost" Margin="0,12,0,0" /></TabItem>
       <TabItem Header="設定"><ScrollViewer><ContentControl x:Name="SettingsHost" Margin="0,12,0,0" /></ScrollViewer></TabItem>
     </TabControl>
   </DockPanel>

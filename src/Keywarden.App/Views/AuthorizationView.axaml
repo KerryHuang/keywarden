@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.AuthorizationView">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button x:Name="RevokeAllButton" DockPanel.Dock="Right" Content="全部撤銷" Click="OnRevokeAll" />
+      <TextBlock Classes="hint" VerticalAlignment="Center" Text="完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。" />
+    </DockPanel>
+    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" />
+    <Panel>
+      <ListBox x:Name="List" Background="Transparent">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="views:AuthorizationRow">
+            <Grid ColumnDefinitions="110,2*,3*,70">
+              <TextBlock Text="{Binding Period}" />
+              <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                <TextBlock Text="{Binding Credential}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Credential}" />
+                <TextBlock Classes="hint" Text="{Binding Note}" IsVisible="{Binding HasNote}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                <TextBlock Text="{Binding Command}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
+                <TextBlock Classes="hint" Text="{Binding Directory}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Directory}" />
+              </StackPanel>
+              <Button Grid.Column="3" Classes="small" Content="撤銷" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnRevoke" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="EmptyText" Classes="hint" Text="沒有授權" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Panel>
+  </DockPanel>
+</UserControl>

@@ -32,10 +32,11 @@ public sealed partial class App : Application
         var (paths, time) = (AppPaths.Default, TimeProvider.System);
         var vault = new VaultController(new(paths.Directory, KdfParams.Default, time), KeyStores.ForCurrentPlatform(paths.KeyService), new(paths.Settings), time,
             a => Dispatcher.UIThread.Post(a));
-        MainWindow? window = null;
-        var clipboard = new ClipboardGuard(new SystemClipboard(() => window!.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
+        MainWindow window = null!; // 下面幾個物件要用到視窗，建立順序上晚一步才指定
+        var clipboard = new ClipboardGuard(new SystemClipboard(() => window.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
         var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        window = new MainWindow(new(vault, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default)) { Icon = LoadIcon() };
+        var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
+        window = new MainWindow(new(vault, broker, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default)) { Icon = LoadIcon() };
         var watcher = new ScreenLockWatcher(() => Dispatcher.UIThread.Post(vault.Lock));
 
         void Open()
@@ -45,7 +46,6 @@ public sealed partial class App : Application
             window.Activate();
         }
 
-        var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
         // 解鎖狀態與視窗都屬於 UI 執行緒，所以要求在那裡處理；讀檔、金鑰推導與程式輸出各自在背景
         var server = new PipeServer(Wire.PipeName(paths.Directory), (message, send, cancel) => Dispatcher.UIThread.InvokeAsync(() => broker.HandleAsync(message, send, cancel)));
         server.Start();

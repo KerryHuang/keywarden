@@ -67,7 +67,10 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
 
     /// <summary>要求必須與目前的帳密內容一致，且環境沒有設為每次都要核准。</summary>
     public bool IsAuthorized(UseRequest request) =>
-        Matches(request) && !FindEnvironment(request.Environment)!.AlwaysAsk && Authorizations.Any(a => a.Request.Key == request.Key);
+        CanAuthorize(request) && Authorizations.Any(a => a.Request.Key == request.Key);
+
+    /// <summary>要求與目前的帳密內容一致，而且環境允許不必每次詢問。</summary>
+    public bool CanAuthorize(UseRequest request) => Matches(request) && !FindEnvironment(request.Environment)!.AlwaysAsk;
 
     bool Matches(UseRequest r) =>
         Entries.Any(e => e.Id == r.EntryId && e.Name == r.Name && e.Environment == r.Environment && e.Host == r.Host && e.Account == r.Account);

@@ -82,11 +82,17 @@ sealed class AppFixture : IDisposable
     public readonly MemoryClipboard Clipboard = new();
     public readonly FakeFilePicker Files = new();
     public readonly FakeStartupStore Startup = new();
+    public readonly FakeApprover Approver = new();
+    public readonly Keywarden.App.Broker.BrokerService Broker;
     public readonly Services Services;
     public MainWindow Window = null!;
     public VaultController Vault => F.Vault;
 
-    public AppFixture() => Services = new(F.Vault, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1));
+    public AppFixture()
+    {
+        Broker = new(F.Vault, Approver, F.Time);
+        Services = new(F.Vault, Broker, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1));
+    }
 
     public void Show()
     {

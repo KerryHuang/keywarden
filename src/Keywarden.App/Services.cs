@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using Keywarden.App.Broker;
 using Keywarden.Core.Keys;
 using Keywarden.Core.Transfer;
 using Keywarden.Core.Vault;
@@ -7,7 +8,7 @@ using Keywarden.Core.Vault;
 namespace Keywarden.App;
 
 /// <summary>各畫面共用的物件。</summary>
-public sealed record Services(VaultController Vault, ClipboardGuard Clipboard, StartupRegistration Startup, IFilePicker Files, TimeProvider Time, KdfParams ExportKdf);
+public sealed record Services(VaultController Vault, BrokerService Broker, ClipboardGuard Clipboard, StartupRegistration Startup, IFilePicker Files, TimeProvider Time, KdfParams ExportKdf);
 
 public interface IFilePicker
 {

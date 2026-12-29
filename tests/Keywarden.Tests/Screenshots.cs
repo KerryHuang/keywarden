@@ -42,7 +42,21 @@ public sealed class Screenshots : IDisposable
         Ui.Click(v.ImportButton);
         Shot(Ui.Dialog<ImportDialog>(_a.Window), $"{theme}-import");
         Ui.Dialog<ImportDialog>(_a.Window).Close();
+        var use = Keywarden.Core.Broker.UseRequest.For(_a.Vault.Data!.Entries[1], @"C:\Program Files\dotnet\dotnet.exe", ["run", "--project", "Report", "--title", "月 報"], @"C:\Work\demo", new Dictionary<string, string> { ["DB_USER"] = "account", ["DB_PASSWORD"] = "password" });
+        await _a.Vault.AuditAsync(s => s.AppendAudit(new(_a.F.Time.GetUtcNow(), "Claude Code", use, Keywarden.Core.Broker.UseOutcome.Allowed, 0)));
+        await _a.Vault.AuditAsync(s => s.AppendAudit(new(_a.F.Time.GetUtcNow(), "排程", use with { Environment = "PRD" }, Keywarden.Core.Broker.UseOutcome.Denied, null)));
         v.Tabs.SelectedIndex = 1;
+        Shot(_a.Window, $"{theme}-audit");
+        _a.Vault.Save(_a.Vault.Data!.Authorize(use, default));
+        v.Tabs.SelectedIndex = 2;
+        Shot(_a.Window, $"{theme}-authorizations");
+        var approval = new ApprovalWindow(new("Claude Code", use, true), _a.F.Time);
+        _ = approval.AskAsync(default);
+        Dispatcher.UIThread.RunJobs();
+        _a.F.Time.Advance(TimeSpan.FromSeconds(1.1));
+        Shot(approval, $"{theme}-approval");
+        approval.Close();
+        v.Tabs.SelectedIndex = 3;
         Shot(_a.Window, $"{theme}-settings");
     }
 }

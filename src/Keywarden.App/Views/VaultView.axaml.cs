@@ -13,11 +13,15 @@ public sealed partial class VaultView : UserControl
     EntryRow? _revealed;
 
     internal SettingsView Settings { get; }
+    internal AuditView Audit { get; }
+    internal AuthorizationView Authorizations { get; }
 
     public VaultView(Services services)
     {
         _services = services;
         InitializeComponent();
+        AuditHost.Content = Audit = new AuditView(services);
+        AuthorizationHost.Content = Authorizations = new AuthorizationView(services);
         SettingsHost.Content = Settings = new SettingsView(services, RefreshAll);
         BackupReminder.IsVisible = services.Vault.JustCreated;
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔

@@ -34,6 +34,7 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     public IReadOnlyList<Grant> Grants => [.. _grants.Values.Where(g => g.Until > time.GetUtcNow()).OrderBy(g => g.Until)];
 
     public void RevokeAllGrants() => _grants.Clear();
+    public void RevokeGrant(Grant grant) => _grants.Remove(grant.Request.Key);
 
     /// <summary>紀錄或授權有變動。</summary>
     public event Action? Changed;
@@ -124,7 +125,7 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
             // 排隊的期間可能剛允許過相同要求，或環境改成每次都要核准
             data = await vault.ReadAsync() ?? data;
             if (IsGranted(data, request)) return UseOutcome.UsedAuthorization;
-            var canRemember = CanRemember(data, request);
+            var canRemember = data.CanAuthorize(request);
             var answer = await approver.AskAsync(new(source, request, canRemember), cancel);
             if (answer == ApprovalAnswer.Hour && canRemember)
             {
@@ -142,9 +143,7 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     }
 
     bool IsGranted(VaultData data, UseRequest request) => data.IsAuthorized(request)
-        || (CanRemember(data, request) && _grants.TryGetValue(request.Key, out var grant) && grant.Until > time.GetUtcNow());
-
-    static bool CanRemember(VaultData data, UseRequest request) => data.Environments.Any(e => e.Name == request.Environment && !e.AlwaysAsk);
+        || (data.CanAuthorize(request) && _grants.TryGetValue(request.Key, out var grant) && grant.Until > time.GetUtcNow());
 
     async Task<bool> TryAuditAsync(Action<VaultSession> write)
     {

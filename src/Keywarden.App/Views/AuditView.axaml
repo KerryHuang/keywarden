@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.AuditView">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,0,0,8" Text="程式與 AI 要求使用帳密的紀錄，保留 90 天。允許過的要求可以轉成事先授權，給排程使用。" />
+    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" />
+    <Panel>
+      <ListBox x:Name="List" Background="Transparent">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="views:AuditRow">
+            <Grid ColumnDefinitions="170,2*,3*,90">
+              <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="{Binding Time}" />
+                <TextBlock Classes="hint" Text="{Binding Result}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                <TextBlock Text="{Binding Credential}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Credential}" />
+                <TextBlock Classes="hint" Text="{Binding Source, StringFormat='來源 {0}（自報）'}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                <TextBlock Text="{Binding Command}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
+                <TextBlock Classes="hint" Text="{Binding Directory}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Directory}" />
+              </StackPanel>
+              <Button Grid.Column="3" Classes="small" Content="事先授權" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding CanAuthorize}" Click="OnAuthorize" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="EmptyText" Classes="hint" Text="還沒有紀錄" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Panel>
+  </DockPanel>
+</UserControl>

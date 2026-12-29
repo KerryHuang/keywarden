@@ -13,7 +13,7 @@ public sealed class SettingsViewTests : IDisposable
     async Task<SettingsView> Open()
     {
         var v = await _a.ShowUnlocked(_a.F.Entry());
-        v.Tabs.SelectedIndex = 1;
+        v.Tabs.SelectedIndex = 3;
         await Ui.Until(() => v.Settings.RememberButton.IsEffectivelyVisible);
         return v.Settings;
     }
