@@ -1,0 +1,136 @@
+using Avalonia.Headless.XUnit;
+using Keywarden.App;
+using Keywarden.App.Views;
+
+namespace Keywarden.Tests;
+
+public sealed class UnlockViewTests : IDisposable
+{
+    const string Password = VaultFixture.Password;
+    readonly AppFixture _a = new();
+    public void Dispose() => _a.Dispose();
+
+    UnlockView Show() { _a.Show(); return _a.View<UnlockView>(); }
+
+    [AvaloniaFact]
+    public void 建立時兩次密碼不同不能送出()
+    {
+        var v = Show();
+        (v.PasswordInput.Text, v.RepeatInput.Text) = (Password, "first password 2");
+        Ui.Click(v.SubmitButton);
+        Assert.Contains("兩次輸入的密碼不同", v.ErrorText.Text);
+        Assert.False(_a.F.Store.Exists);
+    }
+
+    [AvaloniaFact]
+    public async Task 建立時密碼太短會說明原因()
+    {
+        var v = Show();
+        (v.PasswordInput.Text, v.RepeatInput.Text) = ("short", "short");
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => v.ErrorText.IsVisible);
+        Assert.Contains("至少 12 字元", v.ErrorText.Text);
+    }
+
+    [AvaloniaFact]
+    public void 建立畫面說明忘記密碼無法救回() => Assert.Contains("忘記主密碼就無法救回", Show().Message.Text);
+
+    [AvaloniaFact]
+    public async Task 建立完成後提醒另存加密備份()
+    {
+        var v = Show();
+        (v.PasswordInput.Text, v.RepeatInput.Text) = (Password, Password);
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => _a.Window.Content is VaultView);
+        var vault = _a.View<VaultView>();
+        Assert.True(vault.BackupReminder.IsVisible);
+        Ui.Click(vault.ReminderDismissButton);
+        Assert.False(vault.BackupReminder.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task 解鎖期間不能重複送出且完成後進入清單()
+    {
+        _a.F.CreateFile(_a.F.Entry());
+        var v = Show();
+        v.PasswordInput.Text = Password;
+        Ui.Click(v.SubmitButton);
+        Assert.False(v.SubmitButton.IsEffectivelyEnabled);
+        Assert.True(string.IsNullOrEmpty(v.PasswordInput.Text));
+        await Ui.Until(() => _a.Window.Content is VaultView);
+        Assert.False(_a.View<VaultView>().BackupReminder.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task 密碼錯誤時可再試一次()
+    {
+        _a.F.CreateFile();
+        var v = Show();
+        v.PasswordInput.Text = "wrong password!";
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => v.ErrorText.IsVisible);
+        Assert.Equal("密碼錯誤，或檔案已損壞", v.ErrorText.Text);
+        Assert.True(v.SubmitButton.IsEnabled);
+        Assert.Equal(VaultState.Locked, _a.Vault.State);
+    }
+
+    [AvaloniaFact]
+    public async Task 檔案損壞時可從備份還原且不提供建立新檔()
+    {
+        _a.F.CreateFile(_a.F.Entry());
+        File.WriteAllText(_a.F.Store.FilePath, "damaged");
+        var v = Show();
+        v.PasswordInput.Text = Password;
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => v.ErrorText.IsVisible);
+        Assert.False(v.CreateNewButton.IsVisible);
+        v.BackupPanel.IsExpanded = true;
+        await Ui.Until(() => v.RestoreButton.IsEffectivelyVisible);
+        Ui.Click(v.RestoreButton);
+        v = _a.View<UnlockView>();
+        v.PasswordInput.Text = Password;
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => _a.Vault.State == VaultState.Unlocked);
+    }
+
+    [AvaloniaFact]
+    public void 保管檔不見但有備份時先提供還原()
+    {
+        _a.F.CreateFile(_a.F.Entry());
+        File.Delete(_a.F.Store.FilePath);
+        var v = Show();
+        Assert.Contains("找不到保管檔", v.Heading.Text);
+        Assert.True(v.BackupPanel.IsExpanded);
+        Assert.False(v.PasswordInput.IsEffectivelyVisible);
+        Ui.Click(v.CreateNewButton);
+        Assert.True(v.RepeatInput.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task 已記住時按一下就解鎖且不自動解鎖()
+    {
+        _a.F.CreateFile();
+        await _a.Vault.UnlockAsync(Password);
+        await _a.Vault.SetRememberAsync(true);
+        _a.Vault.Lock();
+        var v = Show();
+        Assert.Equal(VaultState.Locked, _a.Vault.State);
+        Assert.False(v.PasswordInput.IsEffectivelyVisible);
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => _a.Vault.State == VaultState.Unlocked);
+    }
+
+    [AvaloniaFact]
+    public async Task 記住的金鑰失效時改為輸入主密碼()
+    {
+        _a.F.CreateFile();
+        await _a.Vault.UnlockAsync(Password);
+        await _a.Vault.SetRememberAsync(true);
+        _a.Vault.Lock();
+        _a.F.Keys.Key = null;
+        var v = Show();
+        Ui.Click(v.SubmitButton);
+        await Ui.Until(() => v.PasswordInput.IsEffectivelyVisible);
+        Assert.Contains("請輸入主密碼", v.ErrorText.Text);
+    }
+}

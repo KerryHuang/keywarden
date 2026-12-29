@@ -1,9 +1,81 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using Keywarden.App.Views;
+using Keywarden.Core;
+using Keywarden.Core.Keys;
+using Keywarden.Core.Vault;
 
 namespace Keywarden.App;
 
 public sealed partial class App : Application
 {
+    /// <summary>由 Program 設定；測試環境沒有。</summary>
+    internal static SingleInstance? Instance { get; set; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) Start(desktop);
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    void Start(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var (paths, time) = (AppPaths.Default, TimeProvider.System);
+        var vault = new VaultController(new(paths.Directory, KdfParams.Default, time), KeyStores.ForCurrentPlatform(paths.KeyService), new(paths.Settings), time,
+            a => Dispatcher.UIThread.Post(a));
+        MainWindow? window = null;
+        var clipboard = new ClipboardGuard(new SystemClipboard(() => window!.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
+        var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        window = new MainWindow(new(vault, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default)) { Icon = LoadIcon() };
+        var watcher = new ScreenLockWatcher(() => Dispatcher.UIThread.Post(vault.Lock));
+
+        void Open()
+        {
+            window.Show();
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
+
+        async void Exit()
+        {
+            // 結束前清掉剪貼簿裡的密碼；清不掉也不能卡住結束
+            try { await clipboard.ClearIfOwnedAsync(); } catch (ClipboardBusyException) { }
+            window.CloseForExit();
+            watcher.Dispose();
+            vault.Dispose();
+            desktop.Shutdown();
+        }
+
+        if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(Open);
+        SetTray(Open, vault.Lock, Exit);
+        if (desktop.Args?.Contains("--hidden") != true) Open();
+    }
+
+    static WindowIcon LoadIcon() => new(AssetLoader.Open(new Uri("avares://Keywarden/Assets/app.png")));
+
+    void SetTray(Action open, Action @lock, Action exit)
+    {
+        static NativeMenuItem Item(string header, Action action)
+        {
+            var item = new NativeMenuItem(header);
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        var tray = new TrayIcon
+        {
+            Icon = LoadIcon(),
+            ToolTipText = "keywarden",
+            Menu = new NativeMenu { Items = { Item("開啟", open), Item("上鎖", @lock), new NativeMenuItemSeparator(), Item("結束", exit) } },
+        };
+        tray.Clicked += (_, _) => open();
+        TrayIcon.SetIcons(this, [tray]);
+    }
 }

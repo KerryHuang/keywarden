@@ -1,0 +1,18 @@
+<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.ExportDialog" Title="匯出">
+  <StackPanel Margin="20" Spacing="10" Width="420">
+    <RadioButton x:Name="EncryptedOption" GroupName="format" IsChecked="True" Content="加密檔（.kwx），可在另一台電腦匯入" IsCheckedChanged="OnFormatChanged" />
+    <RadioButton x:Name="CsvOption" GroupName="format" Content="CSV" IsCheckedChanged="OnFormatChanged" />
+    <TextBlock x:Name="CsvWarning" Classes="error" IsVisible="False" Text="CSV 的內容是明文，任何人打開都看得到所有密碼。用完請立即刪除，不要放進雲端硬碟或寄出。" />
+    <TextBox x:Name="MasterInput" PasswordChar="●" PlaceholderText="目前的主密碼" />
+    <StackPanel x:Name="FilePasswordPanel" Spacing="8">
+      <TextBox x:Name="FilePasswordInput" PasswordChar="●" PlaceholderText="為這個檔案另設密碼，至少 12 字元" />
+      <TextBox x:Name="FileRepeatInput" PasswordChar="●" PlaceholderText="再輸入一次檔案密碼" />
+    </StackPanel>
+    <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="CancelButton" Content="取消" Click="OnCancel" />
+      <Button x:Name="ExportButton" Content="選擇位置並匯出" Classes="accent" IsDefault="True" Click="OnExport" />
+    </StackPanel>
+  </StackPanel>
+</views:DialogWindow>

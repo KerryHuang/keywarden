@@ -1,0 +1,83 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Keywarden.Core.Vault;
+
+namespace Keywarden.App.Views;
+
+public sealed partial class UnlockView : UserControl
+{
+    enum Mode { Create, Password, Remembered, MissingWithBackup }
+
+    readonly VaultController _vault;
+    readonly IReadOnlyList<BackupInfo> _backups;
+    Mode _mode;
+
+    public UnlockView(VaultController vault)
+    {
+        _vault = vault;
+        _backups = vault.ListBackups();
+        InitializeComponent();
+        BackupList.ItemsSource = _backups.Select(b => b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).ToList();
+        BackupList.SelectedIndex = 0;
+        SetMode(vault.State == VaultState.Missing ? (_backups.Count > 0 ? Mode.MissingWithBackup : Mode.Create)
+            : vault.Settings.RememberComputer ? Mode.Remembered : Mode.Password);
+        AttachedToVisualTree += (_, _) => PasswordInput.Focus();
+    }
+
+    void SetMode(Mode mode)
+    {
+        _mode = mode;
+        (Heading.Text, Message.Text, SubmitButton.Content) = mode switch
+        {
+            Mode.Create => ("建立保管檔", "設定主密碼，至少 12 字元。忘記主密碼就無法救回資料，沒有其他辦法，請另外妥善保存。", "建立"),
+            Mode.Password => ("keywarden 已上鎖", "輸入主密碼解鎖。", "解鎖"),
+            Mode.Remembered => ("keywarden 已上鎖", "這台電腦已記住金鑰。", "解鎖"),
+            _ => ("找不到保管檔，但有備份", "保管檔可能被移動或刪除。建議先從備份還原。", ""),
+        };
+        PasswordPanel.IsVisible = mode is Mode.Create or Mode.Password;
+        RepeatInput.IsVisible = mode == Mode.Create;
+        SubmitButton.IsVisible = mode != Mode.MissingWithBackup;
+        UsePasswordButton.IsVisible = mode == Mode.Remembered;
+        CreateNewButton.IsVisible = mode == Mode.MissingWithBackup;
+        BackupPanel.IsVisible = _backups.Count > 0 && mode is Mode.Password or Mode.MissingWithBackup;
+        if (mode == Mode.MissingWithBackup) BackupPanel.IsExpanded = true;
+        ShowError(null);
+        PasswordInput.Focus();
+    }
+
+    void ShowError(string? text) => (ErrorText.Text, ErrorText.IsVisible) = (text, text is not null);
+
+    async void OnSubmit(object? sender, RoutedEventArgs e)
+    {
+        var password = PasswordInput.Text ?? "";
+        if (_mode == Mode.Create && password != (RepeatInput.Text ?? "")) { ShowError("兩次輸入的密碼不同"); return; }
+        (PasswordInput.Text, RepeatInput.Text) = ("", "");
+        ShowError(null);
+        IsEnabled = false;
+        try
+        {
+            switch (_mode)
+            {
+                case Mode.Create: await _vault.CreateAsync(password); break;
+                case Mode.Password: await _vault.UnlockAsync(password); break;
+                case Mode.Remembered when !await _vault.TryUnlockRememberedAsync():
+                    SetMode(Mode.Password);
+                    ShowError("無法使用這台電腦記住的金鑰，請輸入主密碼");
+                    break;
+            }
+        }
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
+        finally { IsEnabled = true; }
+        PasswordInput.Focus();
+    }
+
+    void OnUsePassword(object? sender, RoutedEventArgs e) => SetMode(Mode.Password);
+    void OnCreateNew(object? sender, RoutedEventArgs e) => SetMode(Mode.Create);
+
+    void OnRestore(object? sender, RoutedEventArgs e)
+    {
+        if (BackupList.SelectedIndex < 0) return;
+        try { _vault.RestoreBackup(_backups[BackupList.SelectedIndex]); }
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
+    }
+}

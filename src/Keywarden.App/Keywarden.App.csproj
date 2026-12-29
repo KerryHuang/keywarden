@@ -2,15 +2,18 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>Keywarden</AssemblyName>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.*" />
     <ProjectReference Include="../Keywarden.Core/Keywarden.Core.csproj" />
+    <AvaloniaResource Include="Assets/**" />
+    <InternalsVisibleTo Include="Keywarden.Tests" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,30 @@
+<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.EntryEditor">
+  <StackPanel Margin="20" Spacing="10" Width="440">
+    <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Text="名稱 *" VerticalAlignment="Center" />
+      <AutoCompleteBox x:Name="NameInput" Grid.Column="1" PlaceholderText="例如：資料庫、NP、OL" MinimumPrefixLength="0" FilterMode="Contains" />
+      <TextBlock Grid.Row="1" Text="環境 *" VerticalAlignment="Center" />
+      <ComboBox x:Name="EnvironmentInput" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" />
+      <TextBlock Grid.Row="2" Text="主機" VerticalAlignment="Center" />
+      <TextBox x:Name="HostInput" Grid.Row="2" Grid.Column="1" PlaceholderText="主機名稱或網址" />
+      <TextBlock Grid.Row="3" Text="帳號" VerticalAlignment="Center" />
+      <TextBox x:Name="AccountInput" Grid.Row="3" Grid.Column="1" />
+      <TextBlock Grid.Row="4" Text="密碼" VerticalAlignment="Center" />
+      <DockPanel Grid.Row="4" Grid.Column="1">
+        <ToggleButton x:Name="RevealToggle" DockPanel.Dock="Right" Content="顯示" Margin="8,0,0,0" IsCheckedChanged="OnRevealChanged" />
+        <TextBox x:Name="PasswordInput" PasswordChar="●" />
+      </DockPanel>
+      <TextBlock Grid.Row="5" Text="說明" Margin="0,8,0,0" />
+      <StackPanel Grid.Row="5" Grid.Column="1" Spacing="4">
+        <TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap" Height="80" />
+        <TextBlock x:Name="DescriptionHint" Classes="hint" FontSize="12" Text="AI 看得到這一欄，不要寫密碼" />
+      </StackPanel>
+    </Grid>
+    <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="CancelButton" Content="取消" Click="OnCancel" />
+      <Button x:Name="SaveButton" Content="儲存" Classes="accent" IsDefault="True" Click="OnSave" />
+    </StackPanel>
+  </StackPanel>
+</views:DialogWindow>

@@ -1,0 +1,197 @@
+using Keywarden.App;
+using Keywarden.Core;
+using Keywarden.Core.Keys;
+using Keywarden.Core.Vault;
+
+namespace Keywarden.Tests;
+
+public sealed class VaultControllerTests : IDisposable
+{
+    const string Password = VaultFixture.Password, Next = "second password 2";
+    readonly VaultFixture _f = new();
+    VaultController V => _f.Vault;
+    public void Dispose() => _f.Dispose();
+
+    async Task Unlocked() { _f.CreateFile(_f.Entry()); await V.UnlockAsync(Password); }
+
+    [Fact]
+    public async Task 狀態依序為沒有檔案已解鎖已上鎖()
+    {
+        var changes = 0;
+        V.StateChanged += () => changes++;
+        Assert.Equal(VaultState.Missing, V.State);
+        await V.CreateAsync(Password);
+        Assert.Equal(VaultState.Unlocked, V.State);
+        V.Lock();
+        Assert.Equal((VaultState.Locked, null, 2), (V.State, V.Data, changes));
+        V.Lock();
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task 閒置15分鐘上鎖且Data為Null()
+    {
+        await Unlocked();
+        _f.Time.Advance(new TimeSpan(0, 14, 59));
+        Assert.NotNull(V.Data);
+        _f.Time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal((VaultState.Locked, null), (V.State, V.Data));
+    }
+
+    [Fact]
+    public async Task Touch會重新計時()
+    {
+        await Unlocked();
+        _f.Time.Advance(TimeSpan.FromMinutes(14));
+        V.Touch();
+        _f.Time.Advance(TimeSpan.FromMinutes(14));
+        Assert.Equal(VaultState.Unlocked, V.State);
+        _f.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(VaultState.Locked, V.State);
+    }
+
+    [Fact]
+    public async Task 變更上鎖分鐘數立即生效()
+    {
+        await Unlocked();
+        V.UpdateSettings(V.Settings with { AutoLockMinutes = 2 });
+        _f.Time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(VaultState.Locked, V.State);
+    }
+
+    [Fact]
+    public async Task 解鎖途中要求上鎖則不解鎖()
+    {
+        _f.CreateFile();
+        var unlocking = V.UnlockAsync(Password);
+        V.Lock();
+        await unlocking;
+        Assert.Equal(VaultState.Locked, V.State);
+    }
+
+    [Fact]
+    public async Task 記住後可直接解鎖()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        V.Lock();
+        Assert.True(await V.TryUnlockRememberedAsync());
+        Assert.Single(V.Data!.Entries);
+    }
+
+    [Fact]
+    public async Task 沒開啟記住時不讀金鑰()
+    {
+        await Unlocked();
+        _f.Keys.Key = [1];
+        V.Lock();
+        Assert.False(await V.TryUnlockRememberedAsync());
+        Assert.NotNull(_f.Keys.Key);
+    }
+
+    [Fact]
+    public async Task 記住的金鑰不符時刪除並在輸入主密碼後重存()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        var good = _f.Keys.Key!;
+        V.Lock();
+        _f.Keys.Key = new byte[32];
+        Assert.False(await V.TryUnlockRememberedAsync());
+        Assert.Null(_f.Keys.Key);
+        await V.UnlockAsync(Password);
+        Assert.Equal(good, _f.Keys.Key);
+    }
+
+    [Fact]
+    public async Task 金鑰中心出錯時仍可用主密碼()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        V.Lock();
+        (_f.Keys.FailLoad, _f.Keys.FailSave) = (true, true);
+        Assert.False(await V.TryUnlockRememberedAsync());
+        await V.UnlockAsync(Password);
+        Assert.Equal(VaultState.Unlocked, V.State);
+    }
+
+    [Fact]
+    public async Task 寫入金鑰中心失敗時不會變成已記住()
+    {
+        await Unlocked();
+        _f.Keys.FailSave = true;
+        await Assert.ThrowsAsync<KeyStoreException>(() => V.SetRememberAsync(true));
+        Assert.False(V.Settings.RememberComputer);
+    }
+
+    [Fact]
+    public async Task 變更主密碼後更新金鑰中心()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        var old = _f.Keys.Key!;
+        Assert.Null(await V.ChangePasswordAsync(Password, Next));
+        Assert.NotEqual(old, _f.Keys.Key);
+        V.Lock();
+        Assert.True(await V.TryUnlockRememberedAsync());
+    }
+
+    [Fact]
+    public async Task 變更主密碼後金鑰中心更新失敗會關閉記住並提示()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        _f.Keys.FailSave = true;
+        Assert.Contains("記住這台電腦", await V.ChangePasswordAsync(Password, Next));
+        Assert.Equal((false, null), (V.Settings.RememberComputer, _f.Keys.Key));
+        Assert.True(await V.VerifyPasswordAsync(Next));
+    }
+
+    [Fact]
+    public async Task 目前的主密碼不對就不能變更()
+    {
+        await Unlocked();
+        await Assert.ThrowsAsync<VaultRuleException>(() => V.ChangePasswordAsync("wrong password!", Next));
+        Assert.True(await V.VerifyPasswordAsync(Password));
+    }
+
+    [Fact]
+    public async Task 關閉記住會刪除金鑰()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        await V.SetRememberAsync(false);
+        Assert.Equal((null, false), (_f.Keys.Key, V.Settings.RememberComputer));
+    }
+
+    [Fact]
+    public async Task 上鎖後存檔會拋錯()
+    {
+        await Unlocked();
+        var data = V.Data!;
+        V.Lock();
+        Assert.Throws<InvalidOperationException>(() => V.Save(data));
+    }
+
+    [Fact]
+    public async Task 還原備份後要重新解鎖()
+    {
+        await Unlocked();
+        V.Save(V.Data!.Upsert(_f.Entry("NP")));
+        V.RestoreBackup(V.ListBackups()[0]);
+        Assert.Equal(VaultState.Locked, V.State);
+        await V.UnlockAsync(Password);
+        Assert.Equal("資料庫", Assert.Single(V.Data!.Entries).Name);
+    }
+
+    [Theory, InlineData("not json", 15), InlineData("""{"AutoLockMinutes":0}""", 1), InlineData("""{"AutoLockMinutes":9999}""", 240), InlineData("""{"AutoLockMinutes":30}""", 30)]
+    public void 設定檔損壞或超出範圍時使用合理值(string json, int minutes) =>
+        Assert.Equal(minutes, new SettingsStore(_f.Dir.Write("s.json", json)).Current.AutoLockMinutes);
+
+    [Fact]
+    public void 設定存檔後可讀回()
+    {
+        new SettingsStore(_f.Dir["new/s.json"]).Save(new(true, 30));
+        Assert.Equal(new Settings(true, 30), new SettingsStore(_f.Dir["new/s.json"]).Current);
+    }
+}
