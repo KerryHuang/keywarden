@@ -3,7 +3,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CsvHelper" Version="34.1.0" />
     <PackageReference Include="NSec.Cryptography" Version="26.4.0" />
   </ItemGroup>
 </Project>
