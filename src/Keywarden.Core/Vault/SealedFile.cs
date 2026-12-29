@@ -39,7 +39,6 @@ public static class SealedFile
 {
     internal const int SaltSize = 16, NonceSize = 12, TagSize = 16, KeySize = 32;
     const int PrefixSize = 8, MaxHeaderSize = 4096;
-    const string WrongPasswordOrDamaged = "密碼錯誤，或檔案已損壞";
 
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
@@ -59,10 +58,8 @@ public static class SealedFile
     public static OpenedFile OpenWithPassword(FileKind kind, byte[] file, string password)
     {
         var (header, headerEnd) = ReadHeader(kind, file);
-        var wrapping = Derive(password, header.Salt, header.Kdf);
-        byte[] dataKey;
-        try { dataKey = Decrypt(wrapping, header.KeyNonce, header.WrappedKey, default, WrongPasswordOrDamaged); }
-        finally { CryptographicOperations.ZeroMemory(wrapping); }
+        if (!TryUnwrap(new(header.Kdf, header.Salt, header.KeyNonce, header.WrappedKey), password, out var dataKey))
+            throw new SealedFileException("密碼錯誤，或檔案已損壞");
         return Open(header, headerEnd, file, dataKey);
     }
 
@@ -71,6 +68,14 @@ public static class SealedFile
         var (header, headerEnd) = ReadHeader(kind, file);
         if (dataKey.Length != KeySize) throw new SealedFileException("金鑰長度不符");
         return Open(header, headerEnd, file, dataKey.ToArray());
+    }
+
+    internal static bool TryUnwrap(KeySlot slot, string password, out byte[] dataKey)
+    {
+        var wrapping = Derive(password, slot.Salt, slot.Kdf);
+        try { dataKey = Decrypt(wrapping, slot.Nonce, slot.WrappedKey, default, ""); return true; }
+        catch (SealedFileException) { dataKey = []; return false; }
+        finally { CryptographicOperations.ZeroMemory(wrapping); }
     }
 
     static OpenedFile Open(Header h, int headerEnd, byte[] file, byte[] dataKey)
