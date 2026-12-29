@@ -13,13 +13,16 @@ public enum VaultState { Missing, Locked, Unlocked }
 /// </summary>
 public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsStore settings, TimeProvider time, Action<Action>? post = null) : IDisposable
 {
-    // 背景推導金鑰時不能同時釋放 session
+    // session 的寫入、還原、釋放與背景工作一次只能有一個
     readonly Lock _gate = new();
     VaultSession? _session;
     ITimer? _idle;
     int _lockRequests;
 
     public event Action? StateChanged;
+
+    /// <summary>要求上鎖時觸發，即使本來就鎖著；畫面藉此清掉輸入到一半的主密碼。</summary>
+    public event Action? LockRequested;
 
     public VaultState State => _session is not null ? VaultState.Unlocked : store.Exists ? VaultState.Locked : VaultState.Missing;
 
@@ -48,64 +51,76 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         await OpenAsync(() => store.Unlock(password));
         // 金鑰可能剛因不符而刪除（例如還原過備份），趁這次補回；失敗不影響使用
         if (_session is not null && Settings.RememberComputer)
-            try { StoreKey(_session); } catch (KeyStoreException) { }
+            try { await StoreKeyAsync(_session); } catch (KeyStoreException) { }
     }
 
     /// <summary>沒開啟記住、讀不到金鑰或金鑰不符時回傳 false，改請使用者輸入主密碼。</summary>
     public async Task<bool> TryUnlockRememberedAsync()
     {
         if (!Settings.RememberComputer) return false;
+        // 鑰匙圈可能跳出系統詢問而等很久；等待期間要求上鎖就不能再解鎖
+        var requests = _lockRequests;
         byte[]? key;
-        try { key = keys.Load(); } catch (KeyStoreException) { return false; }
+        try { key = await Task.Run(keys.Load); } catch (KeyStoreException) { return false; }
         if (key is null) return false;
         try
         {
-            await OpenAsync(() => store.UnlockWithKey(key));
+            await OpenAsync(() => store.UnlockWithKey(key), requests);
             return _session is not null;
         }
         catch (SealedFileException)
         {
-            try { keys.Delete(); } catch (KeyStoreException) { }
+            try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
             return false;
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    public Task SetRememberAsync(bool remember)
+    public async Task SetRememberAsync(bool remember)
     {
-        if (remember) StoreKey(Session); else keys.Delete();
-        UpdateSettings(Settings with { RememberComputer = remember });
-        return Task.CompletedTask;
+        if (remember) await StoreKeyAsync(Session); else await Task.Run(keys.Delete);
+        try { UpdateSettings(Settings with { RememberComputer = remember }); }
+        catch when (remember)
+        {
+            // 畫面會顯示「未記住」，系統裡就不能留著可用的金鑰
+            await Task.Run(keys.Delete);
+            throw;
+        }
     }
 
     /// <returns>需要告訴使用者的提示；null 表示全部完成。</returns>
     public async Task<string?> ChangePasswordAsync(string current, string next)
     {
         var session = Session;
-        Touch();
-        await Task.Run(() =>
+        var warning = await InBackground(s =>
         {
-            lock (_gate)
-            {
-                if (!session.VerifyPassword(current)) throw new VaultRuleException("目前的主密碼不對");
-                session.ChangePassword(next);
-            }
+            if (!s.VerifyPassword(current)) throw new VaultRuleException("目前的主密碼不對");
+            return s.ChangePassword(next);
         });
-        if (!Settings.RememberComputer || _session != session) return null;
-        try { StoreKey(session); return null; }
+        if (!Settings.RememberComputer || _session != session) return Describe(warning);
+        try { await StoreKeyAsync(session); return Describe(warning); }
         catch (KeyStoreException)
         {
-            try { keys.Delete(); } catch (KeyStoreException) { }
+            try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
             UpdateSettings(Settings with { RememberComputer = false });
-            return "主密碼已變更，但無法更新系統金鑰中心，已關閉「記住這台電腦」";
+            return Describe(string.Join("；", new[] { warning, "無法更新系統金鑰中心，已關閉「記住這台電腦」" }.OfType<string>()));
         }
+
+        static string? Describe(string? problem) => problem is null ? null : $"主密碼已變更，但{problem}";
     }
 
-    public Task<bool> VerifyPasswordAsync(string password)
+    public Task<bool> VerifyPasswordAsync(string password) => InBackground(s => s.VerifyPassword(password));
+
+    Task<T> InBackground<T>(Func<VaultSession, T> work)
     {
         var session = Session;
         Touch();
-        return Task.Run(() => { lock (_gate) return session.VerifyPassword(password); });
+        return Task.Run(() =>
+        {
+            lock (_gate)
+                try { return work(session); }
+                catch (ObjectDisposedException) { throw new VaultRuleException("已上鎖，操作已取消"); }
+        });
     }
 
     public IReadOnlyList<BackupInfo> ListBackups() => store.ListBackups();
@@ -113,20 +128,24 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     /// <summary>還原後一律上鎖，請使用者重新解鎖。</summary>
     public void RestoreBackup(BackupInfo backup)
     {
-        store.RestoreBackup(backup);
-        CloseSession();
+        lock (_gate)
+        {
+            store.RestoreBackup(backup);
+            CloseSession();
+        }
         StateChanged?.Invoke();
     }
 
     public void Save(VaultData data)
     {
         Touch();
-        Session.Save(data);
+        lock (_gate) Session.Save(data);
     }
 
     public void Lock()
     {
         _lockRequests++;
+        LockRequested?.Invoke();
         if (_session is null) return;
         CloseSession();
         StateChanged?.Invoke();
@@ -137,10 +156,12 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
 
     VaultSession Session => _session ?? throw new InvalidOperationException("已上鎖");
 
-    async Task OpenAsync(Func<VaultSession> open)
+    Task OpenAsync(Func<VaultSession> open) => OpenAsync(open, _lockRequests);
+
+    /// <param name="requests">開始解鎖時的上鎖要求次數。</param>
+    async Task OpenAsync(Func<VaultSession> open, int requests)
     {
         if (_session is not null) throw new InvalidOperationException("已經解鎖");
-        var requests = _lockRequests;
         var session = await Task.Run(open);
         // 推導金鑰的期間電腦可能已鎖定，以上鎖要求為準
         if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }
@@ -149,10 +170,12 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         StateChanged?.Invoke();
     }
 
-    void StoreKey(VaultSession session)
+    /// <summary>先複製金鑰再到背景寫入，途中上鎖不影響。</summary>
+    async Task StoreKeyAsync(VaultSession session)
     {
-        var key = session.CopyDataKey();
-        try { keys.Save(key); }
+        byte[] key;
+        lock (_gate) key = session.CopyDataKey();
+        try { await Task.Run(() => keys.Save(key)); }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 

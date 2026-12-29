@@ -86,7 +86,7 @@ public sealed class VaultControllerTests : IDisposable
         _f.Keys.Key = [1];
         V.Lock();
         Assert.False(await V.TryUnlockRememberedAsync());
-        Assert.NotNull(_f.Keys.Key);
+        Assert.Equal(0, _f.Keys.Loads);
     }
 
     [Fact]
@@ -193,5 +193,67 @@ public sealed class VaultControllerTests : IDisposable
     {
         new SettingsStore(_f.Dir["new/s.json"]).Save(new(true, 30));
         Assert.Equal(new Settings(true, 30), new SettingsStore(_f.Dir["new/s.json"]).Current);
+    }
+
+    [Fact]
+    public async Task 設定寫不進去時不留下金鑰()
+    {
+        await Unlocked();
+        Directory.CreateDirectory(_f.Dir["home/settings.json"]);
+        await Assert.ThrowsAnyAsync<Exception>(() => V.SetRememberAsync(true));
+        Assert.Null(_f.Keys.Key);
+    }
+
+    [Fact]
+    public async Task 變更主密碼途中存檔不會遺失修改()
+    {
+        await Unlocked();
+        for (var i = 0; i < 5; i++)
+        {
+            var (from, to) = i % 2 == 0 ? (Password, Next) : (Next, Password);
+            var change = V.ChangePasswordAsync(from, to);
+            V.Save(V.Data!.Upsert(_f.Entry($"n{i}")));
+            await change;
+            using var s = _f.Store.Unlock(to);
+            Assert.Equal(i + 2, s.Data.Entries.Length);
+        }
+    }
+
+    [Fact]
+    public async Task 驗證密碼途中上鎖不會變成程式錯誤()
+    {
+        _f.CreateFile();
+        for (var i = 0; i < 20; i++)
+        {
+            await V.UnlockAsync(Password);
+            var verify = V.VerifyPasswordAsync(Password);
+            V.Lock();
+            try { await verify; } catch (VaultRuleException e) { Assert.Contains("已上鎖", e.Message); }
+        }
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task 系統金鑰中心不在畫面執行緒存取()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        V.Lock();
+        await V.TryUnlockRememberedAsync();
+        Assert.Equal(1, _f.Keys.Loads);
+        Assert.DoesNotContain(Environment.CurrentManagedThreadId, _f.Keys.Threads);
+    }
+
+    [Fact]
+    public async Task 變更主密碼途中還原備份時結果前後一致()
+    {
+        await Unlocked();
+        V.Save(V.Data!.Upsert(_f.Entry("之後加的")));
+        var backup = V.ListBackups()[0];
+        var change = V.ChangePasswordAsync(Password, Next);
+        var restored = false;
+        try { V.RestoreBackup(backup); restored = true; } catch (IOException) { }
+        try { await change; } catch (VaultRuleException) { }
+        using var s = _f.Store.Unlock(restored ? Password : Next);
+        Assert.Equal(!restored, s.Data.Entries.Any(e => e.Name == "之後加的"));
     }
 }

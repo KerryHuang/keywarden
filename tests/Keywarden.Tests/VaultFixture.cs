@@ -11,8 +11,10 @@ public sealed class FakeKeyStore : IKeyStore
 {
     public byte[]? Key;
     public bool FailLoad, FailSave;
-    public void Save(ReadOnlySpan<byte> key) { if (FailSave) throw new KeyStoreException("寫入失敗", 1); Key = key.ToArray(); }
-    public byte[]? Load() => FailLoad ? throw new KeyStoreException("讀取失敗", 1) : Key;
+    public int Loads;
+    public readonly HashSet<int> Threads = [];
+    public void Save(ReadOnlySpan<byte> key) { Threads.Add(Environment.CurrentManagedThreadId); if (FailSave) throw new KeyStoreException("寫入失敗", 1); Key = key.ToArray(); }
+    public byte[]? Load() { Loads++; Threads.Add(Environment.CurrentManagedThreadId); return FailLoad ? throw new KeyStoreException("讀取失敗", 1) : Key?.ToArray(); }
     public void Delete() => Key = null;
 }
 

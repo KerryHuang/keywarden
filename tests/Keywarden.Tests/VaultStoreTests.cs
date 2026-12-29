@@ -156,4 +156,38 @@ public sealed class VaultStoreTests : IDisposable
         Assert.Matches("^keywarden-[0-9A-F]{12}$", new AppPaths(_dir["a"]).KeyService);
         Assert.NotEqual(new AppPaths(_dir["a"]).KeyService, new AppPaths(_dir["b"]).KeyService);
     }
+
+    [Fact]
+    public void 舊備份刪不掉時存檔仍算成功()
+    {
+        using var s = _store.Create(Password);
+        for (var i = 0; i < 5; i++) { _time.Advance(TimeSpan.FromMinutes(1)); s.Save(Data($"n{i}")); }
+        _time.Advance(TimeSpan.FromMinutes(1));
+        using (new FileStream(_store.ListBackups()[^1].Path, FileMode.Open, FileAccess.Read, FileShare.Read)) s.Save(Data("最新"));
+        Assert.Equal("最新", s.Data.Entries[0].Name);
+        Assert.Equal("最新", NameAfterUnlock());
+    }
+
+    [Fact]
+    public void 變更密碼後舊備份刪不掉時要警告且新密碼有效()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 會因檔案被開啟而刪不掉");
+        using var s = CreateWith("資料庫");
+        string? warning;
+        using (new FileStream(_store.ListBackups()[0].Path, FileMode.Open, FileAccess.Read, FileShare.Read)) warning = s.ChangePassword(Next);
+        Assert.Contains("舊密碼", warning);
+        s.Save(Data("之後"));
+        Assert.Equal("之後", NameAfterUnlock(Next));
+    }
+
+    [Fact]
+    public void 匯出不會動到使用者既有的暫存檔()
+    {
+        var target = _dir["out.csv"];
+        File.WriteAllText(target + ".tmp", "使用者的檔案");
+        AtomicFile.Write(target, [1, 2]);
+        Assert.Equal("使用者的檔案", File.ReadAllText(target + ".tmp"));
+        Assert.Equal([1, 2], File.ReadAllBytes(target));
+        Assert.Equal(2, Directory.GetFiles(_dir.Root).Length);
+    }
 }

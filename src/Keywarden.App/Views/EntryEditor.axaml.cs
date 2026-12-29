@@ -1,3 +1,4 @@
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Keywarden.Core.Vault;
 
@@ -21,10 +22,24 @@ public sealed partial class EntryEditor : DialogWindow
         EnvironmentInput.SelectedItem = entry?.Environment ?? data.Environments.FirstOrDefault(e => e.Name == environment)?.Name;
         if (entry is not null)
             (NameInput.Text, HostInput.Text, AccountInput.Text, PasswordInput.Text, DescriptionInput.Text) = (entry.Name, entry.Host, entry.Account, entry.Password, entry.Description);
+        // 按住才顯示：Button 會自己處理滑鼠事件，所以要連已處理的一起收
+        RevealButton.AddHandler(PointerPressedEvent, (_, _) => PasswordInput.PasswordChar = '\0', RoutingStrategies.Tunnel, true);
+        RevealButton.AddHandler(PointerReleasedEvent, (_, _) => Mask(), RoutingStrategies.Tunnel, true);
+        RevealButton.AddHandler(PointerCaptureLostEvent, (_, _) => Mask(), RoutingStrategies.Direct | RoutingStrategies.Bubble, true);
         Opened += (_, _) => NameInput.Focus();
     }
 
-    void OnRevealChanged(object? sender, RoutedEventArgs e) => PasswordInput.PasswordChar = RevealToggle.IsChecked == true ? '\0' : '●';
+    void Mask() => PasswordInput.PasswordChar = '●';
+
+    /// <summary>內建的複製不會標記機密，也不會定時清除，所以改走 ClipboardGuard。</summary>
+    async void OnCopyPassword(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        try { await _services.Clipboard.CopySecretAsync(PasswordInput.SelectedText); }
+        catch (ClipboardBusyException ex) { (ErrorText.Text, ErrorText.IsVisible) = (ex.Message, true); }
+    }
+
+    void OnCutPassword(object? sender, RoutedEventArgs e) => e.Handled = true;
 
     void OnSave(object? sender, RoutedEventArgs e)
     {

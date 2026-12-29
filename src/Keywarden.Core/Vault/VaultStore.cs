@@ -84,12 +84,18 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
             File.Copy(FilePath, UniquePath(BackupDirectory, "vault-", ".kwv"));
         }
         File.Move(temp, FilePath, true);
-        DeleteBackups(KeepBackups);
+        // 到這裡已經存檔成功；舊備份刪不掉只是多留一份，下次存檔會再試，不能回報成存檔失敗
+        TryDeleteBackups(KeepBackups);
     }
 
-    internal void DeleteBackups(int keep)
+    /// <returns>是否全部刪除。</returns>
+    internal bool TryDeleteBackups(int keep)
     {
-        foreach (var old in ListBackups().Skip(keep)) File.Delete(old.Path);
+        var all = true;
+        foreach (var old in ListBackups().Skip(keep))
+            try { File.Delete(old.Path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; }
+        return all;
     }
 
     /// <summary>舊到新。讀不出來就把檔案改名保留、從空的開始；紀錄壞掉不能擋住使用帳密。</summary>
@@ -170,7 +176,8 @@ public sealed class VaultSession : IDisposable
     }
 
     /// <summary>連資料金鑰一起換，並刪除仍可用舊密碼開啟的備份。</summary>
-    public void ChangePassword(string newPassword)
+    /// <returns>密碼已變更，但有後續工作沒完成時的說明；null 表示全部完成。</returns>
+    public string? ChangePassword(string newPassword)
     {
         Check();
         PasswordRule.Check(newPassword);
@@ -180,8 +187,11 @@ public sealed class VaultSession : IDisposable
         _store.Write(_data, key, slot);
         CryptographicOperations.ZeroMemory(_key);
         (_key, _slot) = (key, slot);
-        _store.DeleteBackups(0);
-        if (audit.Count > 0) _store.WriteAudit(audit, _key, _slot);
+        var warnings = new List<string>();
+        if (!_store.TryDeleteBackups(0)) warnings.Add("部分舊備份無法刪除，仍可用舊密碼開啟");
+        try { if (audit.Count > 0) _store.WriteAudit(audit, _key, _slot); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add("使用紀錄無法轉換，之後會重新開始"); }
+        return warnings.Count == 0 ? null : string.Join("；", warnings);
     }
 
     /// <summary>使用紀錄，舊到新。</summary>

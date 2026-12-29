@@ -60,6 +60,10 @@ public sealed class TransferDialogTests : IDisposable
         Assert.True(d.CsvWarning.IsVisible);
         Assert.Contains("明文", d.CsvWarning.Text);
         Assert.False(d.FilePasswordInput.IsEffectivelyVisible);
+        _a.Files.SavePath = _a.F.Dir["out.csv"];
+        d.MasterInput.Text = VaultFixture.Password;
+        Ui.Click(d.ExportButton);
+        await Ui.Until(() => File.Exists(_a.Files.SavePath));
     }
 
     [AvaloniaTheory, InlineData("short", "short", "至少 12 字元"), InlineData(FilePassword, "file password 2", "兩次輸入的密碼不同")]
@@ -139,5 +143,31 @@ public sealed class TransferDialogTests : IDisposable
         Ui.Click(d.ImportButton);
         Assert.Single(_a.Vault.Data!.Entries);
         Assert.DoesNotContain("刪除", v.StatusText.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 驗證主密碼途中上鎖就不再匯出()
+    {
+        var d = await OpenExport();
+        _a.Files.SavePath = _a.F.Dir["out.csv"];
+        d.CsvOption.IsChecked = true;
+        d.MasterInput.Text = VaultFixture.Password;
+        // 不用 Ui.Click：它會先跑完排隊的工作，上鎖就不在驗證途中了
+        d.ExportButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(0, _a.Files.SaveCalls);
+        _a.Vault.Lock();
+        for (var i = 0; i < 30; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(10, TestContext.Current.CancellationToken); }
+        Assert.Equal(0, _a.Files.SaveCalls);
+        Assert.False(File.Exists(_a.Files.SavePath));
+    }
+
+    [AvaloniaFact]
+    public async Task 匯入預覽中上鎖會清掉已讀入的內容()
+    {
+        var d = await OpenImport("資料庫,Staging,db.example,app,p2,\n", _a.F.Entry());
+        Assert.True(d.HoldsContent);
+        _a.Vault.Lock();
+        Assert.False(d.HoldsContent);
+        Assert.Null(d.ConflictList.ItemsSource);
     }
 }

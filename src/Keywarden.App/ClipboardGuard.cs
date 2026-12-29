@@ -13,7 +13,8 @@ public sealed class ClipboardBusyException() : Exception("剪貼簿正被其他�
 /// <summary>複製密碼後 30 秒清空剪貼簿；內容已換成別的就不動。</summary>
 public sealed class ClipboardGuard(IClipboardAccess clipboard, TimeProvider time, Action<Func<Task>>? post = null)
 {
-    static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(30), RetryDelay = TimeSpan.FromMilliseconds(100);
+    static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(30), RetryDelay = TimeSpan.FromMilliseconds(100), RetryClear = TimeSpan.FromSeconds(1);
+    int _copy; // 每次複製或放棄都換號，晚到的清除靠它認出自己已過期
     string? _owned;
     ITimer? _timer;
 
@@ -22,7 +23,7 @@ public sealed class ClipboardGuard(IClipboardAccess clipboard, TimeProvider time
         await RetryAsync(() => clipboard.SetAsync(text, true));
         Forget();
         _owned = text;
-        _timer = time.CreateTimer(_ => (post ?? (f => _ = f()))(ClearQuietlyAsync), null, KeepFor, Timeout.InfiniteTimeSpan);
+        ClearAfter(KeepFor);
     }
 
     public async Task CopyPlainAsync(string text)
@@ -33,19 +34,29 @@ public sealed class ClipboardGuard(IClipboardAccess clipboard, TimeProvider time
 
     public async Task ClearIfOwnedAsync()
     {
-        var owned = _owned;
-        Forget();
-        if (owned is not null && await clipboard.GetTextAsync() == owned) await RetryAsync(clipboard.ClearAsync);
+        if (_owned is not { } owned) return;
+        var copy = _copy;
+        await RetryAsync(async () => { if (await clipboard.GetTextAsync() == owned && copy == _copy) await clipboard.ClearAsync(); });
+        if (copy == _copy) Forget();
     }
 
-    async Task ClearQuietlyAsync()
+    void ClearAfter(TimeSpan delay)
     {
+        var copy = _copy;
+        _timer?.Dispose();
+        _timer = time.CreateTimer(_ => (post ?? (f => _ = f()))(() => ClearQuietlyAsync(copy)), null, delay, Timeout.InfiniteTimeSpan);
+    }
+
+    async Task ClearQuietlyAsync(int copy)
+    {
+        if (copy != _copy) return;
         try { await ClearIfOwnedAsync(); }
-        catch (Exception) { /* 背景清除失敗沒有可顯示的地方；使用者下次複製會蓋掉 */ }
+        catch (ClipboardBusyException) { if (copy == _copy) ClearAfter(RetryClear); } // 電腦鎖定時無法存取剪貼簿，解鎖後要補清
     }
 
     void Forget()
     {
+        _copy++;
         _timer?.Dispose();
         (_timer, _owned) = (null, null);
     }

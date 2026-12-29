@@ -10,10 +10,10 @@ public sealed class ClipboardGuardTests
     {
         public string? Text;
         public bool Secret;
-        public int Busy;
+        public int Busy, UnreadableTimes;
         void Try() { if (Busy > 0) { Busy--; throw new InvalidOperationException("busy"); } }
         public Task SetAsync(string text, bool secret) { Try(); (Text, Secret) = (text, secret); return Task.CompletedTask; }
-        public Task<string?> GetTextAsync() => Task.FromResult(Text);
+        public Task<string?> GetTextAsync() => UnreadableTimes-- > 0 ? throw new InvalidOperationException("busy") : Task.FromResult(Text);
         public Task ClearAsync() { Try(); Text = null; return Task.CompletedTask; }
     }
 
@@ -79,5 +79,27 @@ public sealed class ClipboardGuardTests
         for (var i = 0; i < 3 && !copy.IsCompleted; i++) { _time.Advance(TimeSpan.FromMilliseconds(100)); await Task.Delay(20, TestContext.Current.CancellationToken); }
         if (success) { await copy; Assert.Equal("p1", _clip.Text); }
         else Assert.Contains("剪貼簿", (await Assert.ThrowsAsync<ClipboardBusyException>(() => copy)).Message);
+    }
+
+    [Fact]
+    public async Task 前一筆晚到的清除不影響新複製的內容()
+    {
+        var queue = new List<Func<Task>>();
+        var guard = new ClipboardGuard(_clip, _time, queue.Add);
+        await guard.CopySecretAsync("p1");
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await guard.CopySecretAsync("p2");
+        await Assert.Single(queue)();
+        Assert.Equal("p2", _clip.Text);
+    }
+
+    [Fact]
+    public async Task 清除失敗會持續重試()
+    {
+        await _guard.CopySecretAsync("p1");
+        _clip.UnreadableTimes = 4;
+        _time.Advance(TimeSpan.FromSeconds(30));
+        for (var i = 0; i < 20 && _clip.Text is not null; i++) { _time.Advance(TimeSpan.FromSeconds(1)); await Task.Delay(10, TestContext.Current.CancellationToken); }
+        Assert.Null(_clip.Text);
     }
 }

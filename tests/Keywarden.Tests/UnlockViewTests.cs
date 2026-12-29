@@ -133,4 +133,14 @@ public sealed class UnlockViewTests : IDisposable
         await Ui.Until(() => v.PasswordInput.IsEffectivelyVisible);
         Assert.Contains("請輸入主密碼", v.ErrorText.Text);
     }
+
+    [AvaloniaFact]
+    public void 電腦鎖定時清掉還沒送出的主密碼()
+    {
+        _a.F.CreateFile();
+        var v = Show();
+        v.PasswordInput.Text = Password;
+        _a.Vault.Lock();
+        Assert.True(string.IsNullOrEmpty(v.PasswordInput.Text));
+    }
 }

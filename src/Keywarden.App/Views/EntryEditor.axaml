@@ -12,8 +12,8 @@
       <TextBox x:Name="AccountInput" Grid.Row="3" Grid.Column="1" />
       <TextBlock Grid.Row="4" Text="密碼" VerticalAlignment="Center" />
       <DockPanel Grid.Row="4" Grid.Column="1">
-        <ToggleButton x:Name="RevealToggle" DockPanel.Dock="Right" Content="顯示" Margin="8,0,0,0" IsCheckedChanged="OnRevealChanged" />
-        <TextBox x:Name="PasswordInput" PasswordChar="●" />
+        <Button x:Name="RevealButton" DockPanel.Dock="Right" Content="顯示" Margin="8,0,0,0" Focusable="False" ToolTip.Tip="按住顯示密碼" />
+        <TextBox x:Name="PasswordInput" PasswordChar="●" CopyingToClipboard="OnCopyPassword" CuttingToClipboard="OnCutPassword" />
       </DockPanel>
       <TextBlock Grid.Row="5" Text="說明" Margin="0,8,0,0" />
       <StackPanel Grid.Row="5" Grid.Column="1" Spacing="4">

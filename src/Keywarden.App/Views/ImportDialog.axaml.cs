@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Keywarden.Core.Transfer;
@@ -36,6 +37,7 @@ public sealed partial class ImportDialog : DialogWindow
         InitializeComponent();
         Track(services.Vault);
         FileText.Text = path;
+        Closed += (_, _) => Discard();
         FilePasswordPanel.IsVisible = false;
         try
         {
@@ -45,6 +47,15 @@ public sealed partial class ImportDialog : DialogWindow
             else Preview(CsvTransfer.Read(_file));
         }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
+    }
+
+    internal bool HoldsContent => _plan is not null || _conflicts.Count > 0 || _file.AsSpan().ContainsAnyExcept((byte)0);
+
+    void Discard()
+    {
+        CryptographicOperations.ZeroMemory(_file);
+        ConflictList.ItemsSource = null;
+        (_plan, _conflicts) = (null, []);
     }
 
     void ShowError(string? text) => (ErrorText.Text, ErrorText.IsVisible) = (text, text is not null);
@@ -57,7 +68,7 @@ public sealed partial class ImportDialog : DialogWindow
         try
         {
             var source = await Task.Run(() => EncryptedExport.Read(_file, password));
-            if (_services.Vault.Data is null) return;
+            if (IsClosed || _services.Vault.Data is null) return;
             FilePasswordPanel.IsVisible = false;
             Preview(source);
         }

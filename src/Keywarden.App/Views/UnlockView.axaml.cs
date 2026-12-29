@@ -21,8 +21,11 @@ public sealed partial class UnlockView : UserControl
         BackupList.SelectedIndex = 0;
         SetMode(vault.State == VaultState.Missing ? (_backups.Count > 0 ? Mode.MissingWithBackup : Mode.Create)
             : vault.Settings.RememberComputer ? Mode.Remembered : Mode.Password);
-        AttachedToVisualTree += (_, _) => PasswordInput.Focus();
+        AttachedToVisualTree += (_, _) => { vault.LockRequested += ClearInputs; PasswordInput.Focus(); };
+        DetachedFromVisualTree += (_, _) => { vault.LockRequested -= ClearInputs; ClearInputs(); };
     }
+
+    void ClearInputs() => (PasswordInput.Text, RepeatInput.Text) = ("", "");
 
     void SetMode(Mode mode)
     {
@@ -51,7 +54,7 @@ public sealed partial class UnlockView : UserControl
     {
         var password = PasswordInput.Text ?? "";
         if (_mode == Mode.Create && password != (RepeatInput.Text ?? "")) { ShowError("兩次輸入的密碼不同"); return; }
-        (PasswordInput.Text, RepeatInput.Text) = ("", "");
+        ClearInputs();
         ShowError(null);
         IsEnabled = false;
         try

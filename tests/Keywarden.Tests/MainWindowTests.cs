@@ -176,4 +176,33 @@ public sealed class MainWindowTests : IDisposable
         Ui.Click((await _a.ShowUnlocked(_a.F.Entry())).LockButton);
         _a.View<UnlockView>();
     }
+
+    [AvaloniaFact]
+    public async Task 編輯器中複製已顯示的密碼也走剪貼簿保護()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenEditor(v);
+        Assert.False(e.PasswordInput.CanCopy);
+        e.PasswordInput.PasswordChar = '\0';
+        e.PasswordInput.Focus();
+        e.PasswordInput.SelectAll();
+        e.PasswordInput.Copy();
+        await Ui.Until(() => _a.Clipboard.Text is not null);
+        Assert.Equal(("zzsecret", true), (_a.Clipboard.Text, _a.Clipboard.Secret));
+        e.PasswordInput.Cut();
+        Assert.Equal("zzsecret", e.PasswordInput.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 編輯器按住才顯示密碼放開就遮住()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenEditor(v);
+        var b = e.RevealButton;
+        e.MouseDown(b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), e)!.Value, MouseButton.Left);
+        Assert.Equal('\0', e.PasswordInput.PasswordChar);
+        e.MouseUp(new Point(5, 5), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal('●', e.PasswordInput.PasswordChar);
+    }
 }

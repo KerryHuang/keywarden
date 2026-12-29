@@ -61,7 +61,8 @@ sealed class FakeStartupStore : IStartupStore
 sealed class FakeFilePicker : IFilePicker
 {
     public string? SavePath, OpenPath;
-    public Task<string?> SaveAsync(TopLevel owner, string suggestedName) => Task.FromResult(SavePath);
+    public int SaveCalls;
+    public Task<string?> SaveAsync(TopLevel owner, string suggestedName) { SaveCalls++; return Task.FromResult(SavePath); }
     public Task<string?> OpenAsync(TopLevel owner) => Task.FromResult(OpenPath);
 }
 
