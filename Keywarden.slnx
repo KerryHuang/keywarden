@@ -4,6 +4,7 @@
     <Project Path="src/Keywarden.Core/Keywarden.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FakeTool/FakeTool.csproj" />
     <Project Path="tests/Keywarden.Tests/Keywarden.Tests.csproj" />
   </Folder>
 </Solution>
