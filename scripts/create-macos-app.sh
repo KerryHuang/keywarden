@@ -10,8 +10,11 @@ app=artifacts/Keywarden.app
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
 [ -n "$version" ] || { echo "讀不到版本號" >&2; exit 1; }
 
-rm -rf "$out" "$app"
+rm -rf "$out" "$out-kw" "$app"
 dotnet publish src/Keywarden.App -c Release -r osx-arm64 --self-contained -p:DebugType=none -o "$out"
+# kw 發布成單一檔案：兩個程式的相依套件版本不同，放同一個資料夾會互相覆蓋
+dotnet publish src/Keywarden.Cli -c Release -r osx-arm64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -o "$out-kw"
+cp "$out-kw/kw" "$out/"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp -R "$out/" "$app/Contents/MacOS/"

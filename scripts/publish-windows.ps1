@@ -3,7 +3,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root 'artifacts\win-x64'
 
-if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+$kw = Join-Path $root 'artifacts\win-x64-kw'
+
+foreach ($folder in $out, $kw) { if (Test-Path $folder) { Remove-Item $folder -Recurse -Force } }
 dotnet publish (Join-Path $root 'src\Keywarden.App') -c Release -r win-x64 --self-contained -p:DebugType=none -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Output "完成：$out\Keywarden.exe"
+# kw 發布成單一檔案：兩個程式的相依套件版本不同，放同一個資料夾會互相覆蓋
+dotnet publish (Join-Path $root 'src\Keywarden.Cli') -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:DebugType=none -o $kw
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Copy-Item (Join-Path $kw 'kw.exe') $out
+Write-Output "完成：$out（Keywarden.exe、kw.exe）"
