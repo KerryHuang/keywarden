@@ -20,6 +20,8 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     ITimer? _idle;
     int _lockRequests;
     readonly List<Action<VaultSession>> _pendingAudit = [];
+    // 金鑰中心可能等使用者回應很久；寫入、刪除與「記住」設定要一起完成，不能交錯
+    readonly SemaphoreSlim _keysGate = new(1);
 
     public event Action? StateChanged;
 
@@ -53,7 +55,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         await OpenAsync(() => store.Unlock(password));
         // 金鑰可能剛因不符而刪除（例如還原過備份），趁這次補回；失敗不影響使用
         if (_session is not null && Settings.RememberComputer)
-            try { await StoreKeyAsync(_session); } catch (KeyStoreException) { }
+            try { await RefreshKeyAsync(_session); } catch (KeyStoreException) { }
     }
 
     /// <summary>沒開啟記住、讀不到金鑰或金鑰不符時回傳 false，改請使用者輸入主密碼。</summary>
@@ -80,14 +82,20 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
 
     public async Task SetRememberAsync(bool remember)
     {
-        if (remember) await StoreKeyAsync(Session); else await Task.Run(keys.Delete);
-        try { UpdateSettings(Settings with { RememberComputer = remember }); }
-        catch when (remember)
+        var session = Session;
+        await _keysGate.WaitAsync();
+        try
         {
-            // 畫面會顯示「未記住」，系統裡就不能留著可用的金鑰
-            await Task.Run(keys.Delete);
-            throw;
+            if (remember) await StoreKeyAsync(session); else await Task.Run(keys.Delete);
+            try { UpdateSettings(Settings with { RememberComputer = remember }); }
+            catch when (remember)
+            {
+                // 畫面會顯示「未記住」，系統裡就不能留著可用的金鑰
+                await Task.Run(keys.Delete);
+                throw;
+            }
         }
+        finally { _keysGate.Release(); }
     }
 
     /// <returns>需要告訴使用者的提示；null 表示全部完成。</returns>
@@ -100,7 +108,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
             return s.ChangePassword(next);
         });
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
-        try { await StoreKeyAsync(session); return Describe(warning); }
+        try { await RefreshKeyAsync(session); return Describe(warning); }
         catch (KeyStoreException)
         {
             try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
@@ -148,9 +156,12 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public Task<VaultData?> ReadAsync() => UseAsync(s => s.Data);
 
     /// <summary>寫入使用紀錄；目前無法開啟時先保留，下次解鎖補寫。</summary>
-    public async Task AuditAsync(Action<VaultSession> write)
+    /// <returns>是否已經寫入。</returns>
+    public async Task<bool> AuditAsync(Action<VaultSession> write)
     {
-        if (await UseAsync(s => { write(s); return write; }) is null) _pendingAudit.Add(write);
+        if (await UseAsync(s => { write(s); return write; }) is not null) return true;
+        _pendingAudit.Add(write);
+        return false;
     }
 
     async Task<T?> UseAsync<T>(Func<VaultSession, T> work) where T : class
@@ -180,9 +191,8 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     void WritePendingAudit(VaultSession session)
     {
         lock (_gate)
-            try { foreach (var write in _pendingAudit) write(session); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 紀錄寫不進去不能擋住解鎖 */ }
-        _pendingAudit.Clear();
+            try { while (_pendingAudit.Count > 0) { _pendingAudit[0](session); _pendingAudit.RemoveAt(0); } }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 不能擋住解鎖；沒寫成的留到下次 */ }
     }
 
     public void Save(VaultData data)
@@ -218,6 +228,14 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         WritePendingAudit(session);
         _idle = time.CreateTimer(_ => (post ?? (a => a()))(Lock), null, TimeSpan.FromMinutes(Settings.AutoLockMinutes), Timeout.InfiniteTimeSpan);
         StateChanged?.Invoke();
+    }
+
+    /// <summary>更新已記住的金鑰；等待期間使用者取消記住就不寫。</summary>
+    async Task RefreshKeyAsync(VaultSession session)
+    {
+        await _keysGate.WaitAsync();
+        try { if (Settings.RememberComputer && _session == session) await StoreKeyAsync(session); }
+        finally { _keysGate.Release(); }
     }
 
     /// <summary>先複製金鑰再到背景寫入，途中上鎖不影響。</summary>

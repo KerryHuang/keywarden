@@ -175,12 +175,53 @@ public sealed class BrokerTests : IDisposable
     public async Task 執行途中上鎖仍遮蔽輸出且結束碼之後補記()
     {
         await Unlocked();
-        _approver.OnAsk = (_, _) => { V.Lock(); return Task.FromResult(ApprovalAnswer.Once); };
-        Assert.Equal(new Exited(0), await Send(Command(args: ["secret"])));
-        var text = Encoding.UTF8.GetString([.. _sent.OfType<Output>().Where(o => !o.Error).SelectMany(o => o.Data)]);
-        Assert.Equal("a [已遮蔽] b", text);
+        _approver.Answer = ApprovalAnswer.Once;
+        await _broker.HandleAsync(Command(args: ["secret"]), m => { lock (_sent) _sent.Add(m); if (m is Output && V.State == VaultState.Unlocked) V.Lock(); return Task.CompletedTask; }, Ct);
+        Assert.Equal(VaultState.Locked, V.State);
+        Assert.Equal(new Exited(0), _sent[^1]);
+        Assert.Equal("a [已遮蔽] b", Encoding.UTF8.GetString([.. _sent.OfType<Output>().Where(o => !o.Error).SelectMany(o => o.Data)]));
         var r = Assert.Single(await Audit());
         Assert.Equal((UseOutcome.Allowed, 0), (r.Outcome, r.ExitCode));
+    }
+
+    [Fact]
+    public async Task 詢問與排隊途中上鎖時要重新解鎖()
+    {
+        await Unlocked();
+        _approver.OnAsk = async (_, cancel) => { await Task.Delay(-1, cancel); return ApprovalAnswer.Once; };
+        List<ServerMessage> a = [], b = [];
+        var first = _broker.HandleAsync(Command(), m => { a.Add(m); return Task.CompletedTask; }, Ct);
+        var second = _broker.HandleAsync(Command(args: ["touch", _f.Dir["ran2"]]), m => { b.Add(m); return Task.CompletedTask; }, Ct);
+        for (var i = 0; i < 300 && _approver.Asked.Count == 0; i++) await Task.Delay(10, Ct);
+        V.Lock();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal((BrokerError.Locked, BrokerError.Locked), (Error(a[^1]), Error(b[^1])));
+        Assert.Equal((1, 2, false), (_approver.Asked.Count, _approver.UnlockRequests, Ran()));
+    }
+
+    [Fact]
+    public async Task 詢問途中帳密改變就不執行()
+    {
+        await Unlocked();
+        _approver.OnAsk = (r, _) => { V.Save(V.Data!.Upsert(V.Data.Entries.Single(e => e.Id == r.Use.EntryId) with { Host = "changed" })); return Task.FromResult(ApprovalAnswer.Hour); };
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command())));
+        Assert.False(Ran());
+        Assert.Empty(_broker.Grants);
+    }
+
+    [Fact]
+    public async Task 開始執行的紀錄寫不進去時不執行()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        _approver.Answer = ApprovalAnswer.Once;
+        await Send(Command());
+        V.Save(V.Data!.Authorize((await Audit())[0].Request, _f.Time.GetUtcNow()));
+        V.Lock();
+        Ran();
+        _f.Keys.FailLoadAfter = _f.Keys.Loads + 2; // 讀帳密兩次成功，寫紀錄那次失敗
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command())));
+        Assert.False(Ran());
     }
 
     [Fact]
@@ -216,7 +257,7 @@ public sealed class BrokerTests : IDisposable
     }
 
     [Fact]
-    public async Task 任何回應都不含密碼與帳號()
+    public async Task 任何回應都不含密碼且查詢與錯誤不含帳號()
     {
         await Unlocked(_f.Entry("DB", host: "h1", account: "zzaccount"), _f.Entry("DB", host: "h2", account: "zzaccount"), _f.Entry("One", account: "zzaccount"));
         _approver.Answer = ApprovalAnswer.Once;

@@ -13,7 +13,7 @@ public sealed class AuditRow(AuditRecord record, bool canAuthorize)
     public string Source => ApprovalWindow.Visible(record.Source);
     public string Credential => Describe.Credential(Request);
     public string Command => Describe.Command(Request);
-    public string Directory => ApprovalWindow.Visible(Request.WorkingDirectory);
+    public string Details => Describe.Details(Request);
 
     public string Result => record.Outcome switch
     {
@@ -29,6 +29,9 @@ public sealed class AuditRow(AuditRecord record, bool canAuthorize)
 static class Describe
 {
     public static string Credential(UseRequest r) => string.Join(" / ", new[] { r.Name, r.Environment, r.Account }.Where(t => t.Length > 0).Select(ApprovalWindow.Visible));
+    public static string Variables(UseRequest r) => string.Join("、", r.Variables.Select(v => $"{ApprovalWindow.Visible(v.Key)} ← {ApprovalWindow.FieldName(v.Value)}"));
+    /// <summary>目錄、主機與變數；和帳密、指令合起來就是授權比對的全部內容。</summary>
+    public static string Details(UseRequest r) => $"目錄 {ApprovalWindow.Visible(r.WorkingDirectory)}\n主機 {ApprovalWindow.Visible(r.Host)}\n變數 {Variables(r)}";
     public static string Command(UseRequest r) => string.Join(" ", r.Arguments.Prepend(r.Executable).Select(ApprovalWindow.Argument));
 }
 
@@ -59,7 +62,7 @@ public sealed partial class AuditView : UserControl
     async void OnAuthorize(object? sender, RoutedEventArgs e)
     {
         var request = ((AuditRow)((Control)sender!).DataContext!).Request;
-        var message = $"之後完全相同的要求不再詢問，直到你撤銷：\n\n{Describe.Credential(request)}\n{Describe.Command(request)}\n目錄 {ApprovalWindow.Visible(request.WorkingDirectory)}\n\n"
+        var message = $"之後完全相同的要求不再詢問，直到你撤銷：\n\n{Describe.Credential(request)}\n{Describe.Command(request)}\n{Describe.Details(request)}\n\n"
             + "比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。\n上鎖時也要能執行的話，請同時開啟「記住這台電腦」。";
         if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, message, "事先授權") || _services.Vault.Data is not { } data) return;
         try

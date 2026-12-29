@@ -63,7 +63,8 @@ public sealed class TransferDialogTests : IDisposable
         _a.Files.SavePath = _a.F.Dir["out.csv"];
         d.MasterInput.Text = VaultFixture.Password;
         Ui.Click(d.ExportButton);
-        await Ui.Until(() => File.Exists(_a.Files.SavePath));
+        await Ui.Until(() => _a.Window.OwnedWindows.Count == 0);
+        Assert.Contains("zzsecret", File.ReadAllText(_a.Files.SavePath));
     }
 
     [AvaloniaTheory, InlineData("short", "short", "至少 12 字元"), InlineData(FilePassword, "file password 2", "兩次輸入的密碼不同")]

@@ -190,4 +190,40 @@ public sealed class VaultStoreTests : IDisposable
         Assert.Equal([1, 2], File.ReadAllBytes(target));
         Assert.Equal(2, Directory.GetFiles(_dir.Root).Length);
     }
+
+    [Fact]
+    public void 還原備份後舊授權不再生效()
+    {
+        using (var s = CreateWith("資料庫"))
+        {
+            var request = Keywarden.Core.Broker.UseRequest.For(s.Data.Entries[0], "/bin/tool", [], "/w", new Dictionary<string, string>());
+            var env = s.Data.FindEnvironment(s.Data.Entries[0].Environment)!;
+            s.Save(s.Data.UpsertEnvironment(env.Name, env with { AlwaysAsk = false }).Authorize(request, default));
+            _time.Advance(TimeSpan.FromMinutes(1));
+            s.Save(s.Data.Revoke(s.Data.Authorizations[0].Id));
+        }
+        _store.RestoreBackup(_store.ListBackups()[0]);
+        using (var s = _store.Unlock(Password)) { Assert.NotEmpty(s.Data.Entries); Assert.Empty(s.Data.Authorizations); }
+        using (var s = _store.Unlock(Password))
+        {
+            Assert.Empty(s.Data.Authorizations);
+            s.Save(s.Data.Authorize(Keywarden.Core.Broker.UseRequest.For(s.Data.Entries[0], "/bin/tool", [], "/w", new Dictionary<string, string>()), default));
+        }
+        using (var s = _store.Unlock(Password)) Assert.Single(s.Data.Authorizations);
+    }
+
+    [Fact]
+    public void 備份目錄無法列舉時存檔仍算成功()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "以 Windows 權限模擬");
+        if (!OperatingSystem.IsWindows()) return;
+        using var s = CreateWith("資料庫");
+        var folder = new DirectoryInfo(Path.GetDirectoryName(_store.ListBackups()[0].Path)!);
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!, System.Security.AccessControl.FileSystemRights.ListDirectory, System.Security.AccessControl.AccessControlType.Deny);
+        void Change(Action<System.Security.AccessControl.DirectorySecurity> change) { var acl = folder.GetAccessControl(); change(acl); folder.SetAccessControl(acl); }
+        Change(a => a.AddAccessRule(rule));
+        try { s.Save(Data("最新")); }
+        finally { Change(a => a.RemoveAccessRule(rule)); }
+        Assert.Equal("最新", s.Data.Entries[0].Name);
+    }
 }

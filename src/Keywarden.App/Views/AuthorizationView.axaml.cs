@@ -10,7 +10,7 @@ public sealed record AuthorizationRow(string Period, UseRequest Request, bool Ac
 {
     public string Credential => Describe.Credential(Request);
     public string Command => Describe.Command(Request);
-    public string Directory => ApprovalWindow.Visible(Request.WorkingDirectory);
+    public string Details => Describe.Details(Request);
     public bool HasNote => !Active;
     public string Note => "帳密或環境設定已變更，目前不生效";
 }

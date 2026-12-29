@@ -138,7 +138,7 @@ public sealed class CommandRunnerTests : IDisposable
     {
         var watch = Stopwatch.StartNew();
         Assert.Equal(0, await Run(["leave-child"]).WaitAsync(TimeSpan.FromSeconds(10), Ct));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(6), $"花了 {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"花了 {watch.Elapsed}");
         Assert.Equal("done", Out);
     }
 
@@ -156,5 +156,12 @@ public sealed class CommandRunnerTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows(), "只有 Windows 有批次檔");
         Assert.Equal(0, await Run(["hello", "a b"], exe: Script("t.cmd")));
         Assert.Equal("hello \"a b\"", Out.Trim());
+    }
+
+    [Fact]
+    public async Task 接收端很慢時結束後的輸出不遺失()
+    {
+        await CommandRunner.RunAsync(Request(Tool, ["secret"]), "zzsecret", Env, async (error, data) => { await Task.Delay(2500, Ct); await Collect(error, data); }, Ct);
+        Assert.Equal(("a [已遮蔽] b", "err [已遮蔽]"), (Out, Err));
     }
 }

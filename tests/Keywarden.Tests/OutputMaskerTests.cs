@@ -43,4 +43,13 @@ public sealed class OutputMaskerTests
 
     [Fact]
     public void 與密碼無關的輸出不延遲() => Assert.Equal(Bytes("hello\n"), new OutputMasker("secret").Push(Bytes("hello\n")));
+
+    [Fact]
+    public void 系統編碼印出的中文密碼也遮蔽()
+    {
+        var big5 = CodePagesEncodingProvider.Instance.GetEncoding(950)!;
+        var m = new OutputMasker("密碼字", big5);
+        byte[] result = [.. m.Push(big5.GetBytes("前密碼字後")), .. m.Finish()];
+        Assert.Equal("前[已遮蔽]後", big5.GetString(result));
+    }
 }

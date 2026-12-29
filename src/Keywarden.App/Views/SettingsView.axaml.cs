@@ -147,7 +147,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (BackupList.SelectedIndex < 0) return null;
         var backup = _backups[BackupList.SelectedIndex];
-        if (await ConfirmDialog.AskAsync(Owner, Vault, $"還原到 {backup.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖。", "還原")) Vault.RestoreBackup(backup);
+        if (await ConfirmDialog.AskAsync(Owner, Vault, $"還原到 {backup.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。", "還原")) Vault.RestoreBackup(backup);
         return null;
     });
 }

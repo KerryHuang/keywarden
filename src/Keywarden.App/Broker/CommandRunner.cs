@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Keywarden.Core.Broker;
 
 namespace Keywarden.App.Broker;
@@ -10,10 +12,14 @@ public sealed class CommandException(string message) : Exception(message);
 
 public static class CommandRunner
 {
-    /// <summary>程式結束後，仍握著輸出的背景子程序最多再等這麼久。</summary>
+    /// <summary>程式結束後，背景子程序仍握著輸出時，這麼久沒有新內容就不再等。</summary>
     static readonly TimeSpan DrainTime = TimeSpan.FromSeconds(1.5);
     const int MaxArguments = 30_000; // Windows 的指令列上限約 32K 字元；也避免核准畫面無法顯示
     static readonly string[] WindowsExtensions = [".exe", ".com", ".cmd", ".bat"];
+    /// <summary>Windows 命令列工具常用系統編碼（例如 cp950）輸出，也要能遮蔽。</summary>
+    static readonly Encoding[] SystemEncodings = !OperatingSystem.IsWindows() ? [] :
+        [.. new[] { CultureInfo.CurrentCulture.TextInfo.OEMCodePage, CultureInfo.CurrentCulture.TextInfo.ANSICodePage }.Distinct()
+            .Select(p => CodePagesEncodingProvider.Instance.GetEncoding(p)).OfType<Encoding>()];
     // cmd.exe 會再解析一次參數，這些字元會讓實際執行內容與核准畫面不同
     static readonly SearchValues<char> BatchUnsafe = SearchValues.Create("\"%&|<>^!\r\n");
 
@@ -77,6 +83,8 @@ public static class CommandRunner
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         using var turn = new SemaphoreSlim(1);
         var finished = false;
+        var sending = 0; // 正在送或排隊等著送的段數
+        var lastActivity = Stopwatch.GetTimestamp();
         try
         {
             process.StandardInput.Close();
@@ -89,12 +97,19 @@ public static class CommandRunner
                 await first;
             }
             await exited;
-            try { await Task.WhenAll(pumps).WaitAsync(DrainTime, stop.Token); }
-            catch (TimeoutException) { }
+            var drained = Task.WhenAll(pumps);
+            Volatile.Write(ref lastActivity, Stopwatch.GetTimestamp());
+            // 接收端很慢時內容還在送，不算閒置，否則會遺失輸出
+            while (!drained.IsCompleted && (Volatile.Read(ref sending) > 0 || Stopwatch.GetElapsedTime(Volatile.Read(ref lastActivity)) < DrainTime))
+                await Task.WhenAny(drained, Task.Delay(50, stop.Token));
+            if (drained.IsCompleted) await drained;
+            stop.Token.ThrowIfCancellationRequested();
             await turn.WaitAsync(stop.Token);
             finished = true;
             turn.Release();
-            return process.ExitCode;
+            var code = process.ExitCode;
+            await stop.CancelAsync(); // 讓還在等背景子程序的讀取儘早結束
+            return code;
         }
         catch
         {
@@ -106,7 +121,7 @@ public static class CommandRunner
 
         async Task Pump(Stream stream, bool error)
         {
-            var masker = new OutputMasker(password);
+            var masker = new OutputMasker(password, SystemEncodings);
             var buffer = new byte[32 * 1024];
             int read;
             while ((read = await stream.ReadAsync(buffer, stop.Token)) > 0) await Send(error, masker.Push(buffer.AsSpan(0, read)));
@@ -116,9 +131,18 @@ public static class CommandRunner
         async Task Send(bool error, byte[] data)
         {
             if (data.Length == 0 || finished) return;
-            await turn.WaitAsync(stop.Token);
-            try { if (!finished) await output(error, data); }
-            finally { turn.Release(); }
+            Interlocked.Increment(ref sending);
+            try
+            {
+                await turn.WaitAsync(stop.Token);
+                try { if (!finished) await output(error, data); }
+                finally { turn.Release(); }
+            }
+            finally
+            {
+                Volatile.Write(ref lastActivity, Stopwatch.GetTimestamp());
+                Interlocked.Decrement(ref sending);
+            }
         }
     }
 

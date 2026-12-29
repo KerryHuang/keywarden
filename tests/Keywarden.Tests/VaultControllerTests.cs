@@ -256,4 +256,38 @@ public sealed class VaultControllerTests : IDisposable
         using var s = _f.Store.Unlock(restored ? Password : Next);
         Assert.Equal(!restored, s.Data.Entries.Any(e => e.Name == "之後加的"));
     }
+
+    [Fact]
+    public async Task 解鎖後補存金鑰途中取消記住時不留下金鑰()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        V.Lock();
+        using var release = new ManualResetEventSlim();
+        _f.Keys.BeforeSave = () => release.Wait(TestContext.Current.CancellationToken);
+        var unlock = V.UnlockAsync(Password);
+        for (var i = 0; i < 300 && V.State != VaultState.Unlocked; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        var forget = V.SetRememberAsync(false);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        release.Set();
+        await Task.WhenAll(unlock, forget);
+        Assert.Null(_f.Keys.Key);
+        Assert.False(V.Settings.RememberComputer);
+    }
+
+    [Fact]
+    public async Task 補寫紀錄失敗時保留到下次解鎖()
+    {
+        await Unlocked();
+        V.Lock();
+        var record = new Keywarden.Core.Broker.AuditRecord(_f.Time.GetUtcNow(), "測試", Keywarden.Core.Broker.UseRequest.For(_f.Entry(), "/t", [], "/w", new Dictionary<string, string>()), Keywarden.Core.Broker.UseOutcome.Denied, null);
+        await V.AuditAsync(s => s.AppendAudit(record));
+        var fail = _f.Dir["home/audit.kwa"];
+        Directory.CreateDirectory(fail); // 同名目錄讓寫入失敗
+        await V.UnlockAsync(Password);
+        V.Lock();
+        Directory.Delete(fail);
+        await V.UnlockAsync(Password);
+        Assert.Single(V.ReadAudit());
+    }
 }

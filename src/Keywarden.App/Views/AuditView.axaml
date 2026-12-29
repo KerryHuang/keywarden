@@ -26,7 +26,7 @@
               </StackPanel>
               <StackPanel Grid.Column="2" Margin="0,0,12,0">
                 <TextBlock Text="{Binding Command}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
-                <TextBlock Classes="hint" Text="{Binding Directory}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Directory}" />
+                <TextBlock Classes="hint" Text="{Binding Details}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}" />
               </StackPanel>
               <Button Grid.Column="3" Classes="small" Content="事先授權" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding CanAuthorize}" Click="OnAuthorize" />
             </Grid>

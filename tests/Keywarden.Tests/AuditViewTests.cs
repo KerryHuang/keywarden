@@ -63,6 +63,8 @@ public sealed class AuditViewTests : IDisposable
         var d = Ui.Dialog<ConfirmDialog>(_a.Window);
         Assert.Contains("/bin/tool run", d.MessageText.Text);
         Assert.Contains("內容", d.MessageText.Text);
+        Assert.Contains("db.example", d.MessageText.Text);
+        Assert.Contains("P ← 密碼", d.MessageText.Text);
         Ui.Click(d.CancelButton);
         Assert.Empty(_a.Vault.Data!.Authorizations);
         Ui.Click(Buttons(v.Audit, "事先授權")[0]);

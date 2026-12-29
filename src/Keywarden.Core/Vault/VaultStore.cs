@@ -26,6 +26,8 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
 
     public string FilePath => Path.Combine(directory, "vault.kwv");
     string AuditPath => Path.Combine(directory, "audit.kwa");
+    /// <summary>存在時，下次開啟要清掉授權。用檔案記錄，因為還原時沒有金鑰可以改內容。</summary>
+    string RestoredMark => Path.Combine(directory, "restored");
     string BackupDirectory => Path.Combine(directory, "backups");
 
     public bool Exists => File.Exists(FilePath);
@@ -53,11 +55,12 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
             orderby created descending
             select new BackupInfo(path, created.Value)];
 
-    /// <summary>現有的檔案改名保留，不刪除。</summary>
+    /// <summary>現有的檔案改名保留，不刪除。備份裡的授權可能已撤銷，還原後一律失效。</summary>
     public void RestoreBackup(BackupInfo backup)
     {
         var temp = FilePath + ".tmp";
         File.Copy(backup.Path, temp, true);
+        File.WriteAllBytes(RestoredMark, []);
         if (Exists) File.Move(FilePath, UniquePath(directory, "vault.damaged-", ".kwv"));
         File.Move(temp, FilePath);
     }
@@ -92,9 +95,13 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     internal bool TryDeleteBackups(int keep)
     {
         var all = true;
-        foreach (var old in ListBackups().Skip(keep))
-            try { File.Delete(old.Path); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; }
+        try
+        {
+            foreach (var old in ListBackups().Skip(keep))
+                try { File.Delete(old.Path); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = false; }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // 連列出檔案都不行
         return all;
     }
 
@@ -129,7 +136,17 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
 
     VaultSession ToSession(OpenedFile opened)
     {
-        try { return new(this, VaultData.FromJson(opened.Plain), opened.DataKey, opened.Slot); }
+        try
+        {
+            var data = VaultData.FromJson(opened.Plain);
+            if (File.Exists(RestoredMark))
+            {
+                data = data with { Authorizations = [] };
+                Write(data, opened.DataKey, opened.Slot);
+                File.Delete(RestoredMark);
+            }
+            return new(this, data, opened.DataKey, opened.Slot);
+        }
         finally { CryptographicOperations.ZeroMemory(opened.Plain); }
     }
 
