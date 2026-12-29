@@ -203,6 +203,17 @@ public sealed class VaultSession : IDisposable
         _store.WriteAudit([.. _store.ReadAudit(_key), record], _key, _slot);
     }
 
+    /// <summary>補上執行結果；原紀錄已不在時不做事。</summary>
+    public void UpdateAudit(AuditRecord old, AuditRecord updated)
+    {
+        Check();
+        var records = _store.ReadAudit(_key);
+        var i = records.FindLastIndex(r => r.At == old.At && r.Source == old.Source && r.Request.Key == old.Request.Key);
+        if (i < 0) return;
+        records[i] = updated;
+        _store.WriteAudit(records, _key, _slot);
+    }
+
     public byte[] CopyDataKey() { Check(); return [.. _key]; }
 
     void Check() => ObjectDisposedException.ThrowIf(_disposed, this);

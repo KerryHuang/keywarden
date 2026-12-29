@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Keywarden.Core;
+using Keywarden.Core.Broker;
 using Keywarden.Core.Keys;
 using Keywarden.Core.Vault;
 
@@ -18,6 +19,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     VaultSession? _session;
     ITimer? _idle;
     int _lockRequests;
+    readonly List<Action<VaultSession>> _pendingAudit = [];
 
     public event Action? StateChanged;
 
@@ -136,6 +138,53 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         StateChanged?.Invoke();
     }
 
+    /// <summary>使用紀錄，舊到新。</summary>
+    public IReadOnlyList<AuditRecord> ReadAudit() { lock (_gate) return Session.ReadAudit(); }
+
+    /// <summary>
+    /// 給程式與 AI 的要求讀取。上鎖但已記住這台電腦時暫時開啟，不改變畫面的上鎖狀態；沒有記住時回傳 null。
+    /// 不算使用者操作，不延後自動上鎖。
+    /// </summary>
+    public Task<VaultData?> ReadAsync() => UseAsync(s => s.Data);
+
+    /// <summary>寫入使用紀錄；目前無法開啟時先保留，下次解鎖補寫。</summary>
+    public async Task AuditAsync(Action<VaultSession> write)
+    {
+        if (await UseAsync(s => { write(s); return write; }) is null) _pendingAudit.Add(write);
+    }
+
+    async Task<T?> UseAsync<T>(Func<VaultSession, T> work) where T : class
+    {
+        if (_session is { } session)
+            try { return await Task.Run(() => { lock (_gate) return work(session); }); }
+            catch (ObjectDisposedException) { /* 剛好上鎖，改走記住的金鑰 */ }
+        if (!Settings.RememberComputer) return null;
+        byte[]? key;
+        try { key = await Task.Run(keys.Load); } catch (KeyStoreException) { return null; }
+        if (key is null) return null;
+        try
+        {
+            return await Task.Run(() =>
+            {
+                lock (_gate)
+                {
+                    using var opened = store.UnlockWithKey(key);
+                    return work(opened);
+                }
+            });
+        }
+        catch (SealedFileException) { return null; }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    void WritePendingAudit(VaultSession session)
+    {
+        lock (_gate)
+            try { foreach (var write in _pendingAudit) write(session); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 紀錄寫不進去不能擋住解鎖 */ }
+        _pendingAudit.Clear();
+    }
+
     public void Save(VaultData data)
     {
         Touch();
@@ -166,6 +215,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         // 推導金鑰的期間電腦可能已鎖定，以上鎖要求為準
         if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }
         _session = session;
+        WritePendingAudit(session);
         _idle = time.CreateTimer(_ => (post ?? (a => a()))(Lock), null, TimeSpan.FromMinutes(Settings.AutoLockMinutes), Timeout.InfiniteTimeSpan);
         StateChanged?.Invoke();
     }

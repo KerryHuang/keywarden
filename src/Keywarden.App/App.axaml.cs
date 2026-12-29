@@ -4,8 +4,10 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Keywarden.App.Broker;
 using Keywarden.App.Views;
 using Keywarden.Core;
+using Keywarden.Core.Broker;
 using Keywarden.Core.Keys;
 using Keywarden.Core.Vault;
 
@@ -43,10 +45,16 @@ public sealed partial class App : Application
             window.Activate();
         }
 
+        var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
+        // 解鎖狀態與視窗都屬於 UI 執行緒，所以要求在那裡處理；讀檔、金鑰推導與程式輸出各自在背景
+        var server = new PipeServer(Wire.PipeName(paths.Directory), (message, send, cancel) => Dispatcher.UIThread.InvokeAsync(() => broker.HandleAsync(message, send, cancel)));
+        server.Start();
+
         async void Exit()
         {
             // 結束前清掉剪貼簿裡的密碼；清不掉也不能卡住結束
             try { await clipboard.ClearIfOwnedAsync(); } catch (ClipboardBusyException) { }
+            await server.DisposeAsync();
             window.CloseForExit();
             watcher.Dispose();
             vault.Dispose();

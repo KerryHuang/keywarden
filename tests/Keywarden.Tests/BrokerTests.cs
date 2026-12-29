@@ -1,0 +1,315 @@
+using System.IO.Pipes;
+using System.Text;
+using Keywarden.App;
+using Keywarden.App.Broker;
+using Keywarden.Core.Broker;
+using Keywarden.Core.Vault;
+
+namespace Keywarden.Tests;
+
+sealed class FakeApprover : IApprover
+{
+    public ApprovalAnswer Answer = ApprovalAnswer.Deny;
+    public Func<ApprovalRequest, CancellationToken, Task<ApprovalAnswer>>? OnAsk;
+    public Func<Task<bool>>? OnUnlock;
+    public readonly List<ApprovalRequest> Asked = [];
+    public int UnlockRequests;
+    public Task<ApprovalAnswer> AskAsync(ApprovalRequest request, CancellationToken cancel) { Asked.Add(request); return OnAsk?.Invoke(request, cancel) ?? Task.FromResult(Answer); }
+    public Task<bool> RequestUnlockAsync(string source, CancellationToken cancel) { UnlockRequests++; return OnUnlock?.Invoke() ?? Task.FromResult(false); }
+}
+
+public sealed class BrokerTests : IDisposable
+{
+    readonly VaultFixture _f = new();
+    readonly FakeApprover _approver = new();
+    readonly BrokerService _broker;
+    readonly List<ServerMessage> _sent = [];
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
+    VaultController V => _f.Vault;
+
+    public BrokerTests() => _broker = new(V, _approver, _f.Time);
+    public void Dispose() => _f.Dispose();
+
+    async Task Unlocked(params CredentialEntry[] entries)
+    {
+        _f.CreateFile(entries.Length > 0 ? entries : [_f.Entry("DB", account: "zzaccount"), _f.Entry("DB", "PRD", account: "zzaccount")]);
+        await V.UnlockAsync(VaultFixture.Password);
+    }
+
+    RunCommand Command(string credential = "DB/Staging", string[]? args = null, string? cwd = null, string variable = "KW_PASSWORD") =>
+        new(credential, CommandRunnerTests.Tool, args ?? ["touch", _f.Dir["ran"]], cwd ?? _f.Dir.Root, new() { [variable] = "password" }, CommandRunnerTests.Env, "測試");
+
+    async Task<ServerMessage> Send(ClientMessage message, CancellationToken? cancel = null)
+    {
+        await _broker.HandleAsync(message, m => { lock (_sent) _sent.Add(m); return Task.CompletedTask; }, cancel ?? Ct);
+        return _sent[^1];
+    }
+
+    bool Ran() { var ran = File.Exists(_f.Dir["ran"]); File.Delete(_f.Dir["ran"]); return ran; }
+    static BrokerError Error(ServerMessage m) => Assert.IsType<Failed>(m).Error;
+
+    async Task<IReadOnlyList<AuditRecord>> Audit()
+    {
+        if (V.State == VaultState.Locked) await V.UnlockAsync(VaultFixture.Password);
+        return V.ReadAudit();
+    }
+
+    [Theory, InlineData(ApprovalAnswer.Deny, BrokerError.Denied, UseOutcome.Denied), InlineData(ApprovalAnswer.TimedOut, BrokerError.TimedOut, UseOutcome.TimedOut)]
+    public async Task 拒絕與逾時都不啟動並留下紀錄(ApprovalAnswer answer, BrokerError error, UseOutcome outcome)
+    {
+        await Unlocked();
+        _approver.Answer = answer;
+        Assert.Equal(error, Error(await Send(Command())));
+        Assert.False(Ran());
+        var r = Assert.Single(await Audit());
+        Assert.Equal((outcome, null, "測試", "zzaccount"), (r.Outcome, r.ExitCode, r.Source, r.Request.Account));
+    }
+
+    [Fact]
+    public async Task 上鎖且沒有解鎖時不啟動()
+    {
+        await Unlocked();
+        V.Lock();
+        _approver.Answer = ApprovalAnswer.Once;
+        Assert.Equal(BrokerError.Locked, Error(await Send(Command())));
+        Assert.Equal((1, 0, false), (_approver.UnlockRequests, _approver.Asked.Count, Ran()));
+    }
+
+    [Fact]
+    public async Task 上鎖時請使用者解鎖後繼續核准()
+    {
+        await Unlocked();
+        V.Lock();
+        _approver.Answer = ApprovalAnswer.Once;
+        _approver.OnUnlock = async () => { await V.UnlockAsync(VaultFixture.Password); return true; };
+        Assert.Equal(new Exited(0), await Send(Command()));
+        Assert.True(Ran());
+    }
+
+    [Fact]
+    public async Task 允許一次後再次要求仍詢問()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Once;
+        Assert.Equal(new Exited(0), await Send(Command()));
+        Assert.True(Ran());
+        await Send(Command());
+        Assert.Equal(2, _approver.Asked.Count);
+        Assert.All(await Audit(), r => Assert.Equal((UseOutcome.Allowed, 0), (r.Outcome, r.ExitCode)));
+    }
+
+    [Fact]
+    public async Task 允許一小時內相同要求不詢問()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Hour;
+        await Send(Command());
+        Assert.Single(_broker.Grants);
+        _approver.Answer = ApprovalAnswer.Deny;
+        _f.Time.Advance(TimeSpan.FromMinutes(59));
+        await V.UnlockAsync(VaultFixture.Password); // 閒置已自動上鎖；上鎖不影響期限
+        Assert.Equal(new Exited(0), await Send(Command()));
+        Assert.Single(_approver.Asked);
+        _f.Time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(_broker.Grants);
+        await Send(Command());
+        Assert.Equal(2, _approver.Asked.Count);
+        Assert.Equal([UseOutcome.AllowedForHour, UseOutcome.UsedAuthorization, UseOutcome.Denied], (await Audit()).Select(r => r.Outcome));
+    }
+
+    [Fact]
+    public async Task 參數目錄變數不同時重新詢問()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Hour;
+        await Send(Command());
+        Directory.CreateDirectory(_f.Dir["other"]);
+        await Send(Command(args: ["touch", _f.Dir["ran2"]]));
+        await Send(Command(cwd: _f.Dir["other"]));
+        await Send(Command(variable: "OTHER"));
+        Assert.Equal(4, _approver.Asked.Count);
+        _broker.RevokeAllGrants();
+        await Send(Command());
+        Assert.Equal(5, _approver.Asked.Count);
+    }
+
+    [Fact]
+    public async Task 每次都要核准的環境不提供一小時()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Hour;
+        await Send(Command("DB/PRD"));
+        await Send(Command("DB/PRD"));
+        Assert.Equal(2, _approver.Asked.Count);
+        Assert.All(_approver.Asked, a => Assert.False(a.CanRemember));
+        await Send(Command());
+        Assert.True(_approver.Asked[^1].CanRemember);
+        V.Save(V.Data!.UpsertEnvironment("Staging", new("Staging", "#000000", true)));
+        await Send(Command());
+        Assert.Equal(4, _approver.Asked.Count);
+    }
+
+    [Fact]
+    public async Task 事先授權在上鎖時仍可執行且主畫面維持上鎖()
+    {
+        await Unlocked();
+        await V.SetRememberAsync(true);
+        _approver.Answer = ApprovalAnswer.Once;
+        await Send(Command());
+        V.Save(V.Data!.Authorize((await Audit())[0].Request, _f.Time.GetUtcNow()));
+        V.Lock();
+        Ran();
+        _approver.Answer = ApprovalAnswer.Deny;
+        Assert.Equal(new Exited(0), await Send(Command()));
+        Assert.True(Ran());
+        Assert.Equal((VaultState.Locked, 1, 0), (V.State, _approver.Asked.Count, _approver.UnlockRequests));
+        Assert.Equal(UseOutcome.UsedAuthorization, (await Audit())[^1].Outcome);
+        V.Save(V.Data!.Revoke(V.Data!.Authorizations[0].Id));
+        V.Lock();
+        Assert.Equal(BrokerError.Denied, Error(await Send(Command())));
+        Assert.Equal(2, _approver.Asked.Count);
+        Assert.False(Ran());
+    }
+
+    [Fact]
+    public async Task 執行途中上鎖仍遮蔽輸出且結束碼之後補記()
+    {
+        await Unlocked();
+        _approver.OnAsk = (_, _) => { V.Lock(); return Task.FromResult(ApprovalAnswer.Once); };
+        Assert.Equal(new Exited(0), await Send(Command(args: ["secret"])));
+        var text = Encoding.UTF8.GetString([.. _sent.OfType<Output>().Where(o => !o.Error).SelectMany(o => o.Data)]);
+        Assert.Equal("a [已遮蔽] b", text);
+        var r = Assert.Single(await Audit());
+        Assert.Equal((UseOutcome.Allowed, 0), (r.Outcome, r.ExitCode));
+    }
+
+    [Fact]
+    public async Task 查詢只含五個欄位且可依環境篩選()
+    {
+        await Unlocked();
+        var items = Assert.IsType<CredentialList>(await Send(new ListCredentials(null))).Items;
+        Assert.Equal(["PRD", "Staging"], items.Select(i => i.Environment).Order());
+        Assert.Single(Assert.IsType<CredentialList>(await Send(new ListCredentials("staging"))).Items);
+        Assert.Equal(BrokerError.NotFound, Error(await Send(new ListCredentials("none"))));
+        Assert.Empty(_approver.Asked);
+    }
+
+    [Fact]
+    public async Task 上鎖且未記住時查詢回報已上鎖且不要求解鎖()
+    {
+        await Unlocked();
+        V.Lock();
+        Assert.Equal(BrokerError.Locked, Error(await Send(new ListCredentials(null))));
+        Assert.Equal(0, _approver.UnlockRequests);
+    }
+
+    [Fact]
+    public async Task 名稱對到多筆時列出識別碼且可用識別碼指定()
+    {
+        await Unlocked(_f.Entry("DB", host: "h1", account: "zzaccount"), _f.Entry("DB", host: "h2", account: "zzaccount"));
+        var failed = Assert.IsType<Failed>(await Send(Command("db/staging")));
+        Assert.Equal(BrokerError.NotFound, failed.Error);
+        Assert.All(V.Data!.Entries, e => { Assert.Contains(e.Id, failed.Message); Assert.Contains(e.Host, failed.Message); });
+        _approver.Answer = ApprovalAnswer.Once;
+        Assert.Equal(new Exited(0), await Send(Command(V.Data!.Entries[1].Id)));
+        Assert.Equal("h2", _approver.Asked[0].Use.Host);
+    }
+
+    [Fact]
+    public async Task 任何回應都不含密碼與帳號()
+    {
+        await Unlocked(_f.Entry("DB", host: "h1", account: "zzaccount"), _f.Entry("DB", host: "h2", account: "zzaccount"), _f.Entry("One", account: "zzaccount"));
+        _approver.Answer = ApprovalAnswer.Once;
+        ClientMessage[] all = [new ListCredentials(null), new ListCredentials("zz"), Command("DB/Staging"), Command("zz/zz"), Command(""), Command("One/Staging", ["secret"]),
+            Command("One/Staging") with { Executable = "none" }, Command("One/Staging") with { Variables = new() { ["X"] = "zz" } }];
+        foreach (var m in all) await Send(m);
+        var wire = new MemoryStream();
+        foreach (var m in _sent) await Wire.WriteAsync(wire, m is Output o ? new Failed(0, Encoding.UTF8.GetString(o.Data)) : m, Ct);
+        var text = Encoding.UTF8.GetString(wire.ToArray());
+        Assert.DoesNotContain("zzsecret", text);
+        Assert.DoesNotContain("zzaccount", text);
+    }
+
+    [Fact]
+    public async Task 無效要求在詢問前就拒絕()
+    {
+        await Unlocked();
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command() with { Executable = "no-such" })));
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command() with { Variables = new() { ["X"] = "other" } })));
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command() with { WorkingDirectory = "relative" })));
+        Assert.Equal(BrokerError.Invalid, Error(await Send(Command(args: [new string('x', 40_000)]))));
+        Assert.Empty(_approver.Asked);
+    }
+
+    [Fact]
+    public async Task 詢問途中中斷就不啟動()
+    {
+        await Unlocked();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _approver.OnAsk = (_, _) => { stop.Cancel(); return Task.FromResult(ApprovalAnswer.Once); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Send(Command(), stop.Token));
+        Assert.False(Ran());
+    }
+
+    [Fact]
+    public async Task 多個要求依序詢問且排隊中的相同要求沿用剛給的授權()
+    {
+        await Unlocked();
+        var answer = new TaskCompletionSource<ApprovalAnswer>();
+        _approver.OnAsk = (_, _) => answer.Task;
+        var (a, b) = (Send(Command()), Send(Command()));
+        for (var i = 0; i < 100 && _approver.Asked.Count == 0; i++) await Task.Delay(10, Ct);
+        await Task.Delay(100, Ct);
+        Assert.Single(_approver.Asked);
+        answer.SetResult(ApprovalAnswer.Hour);
+        await Task.WhenAll(a, b);
+        Assert.Single(_approver.Asked);
+        Assert.Equal(2, _sent.OfType<Exited>().Count());
+    }
+
+    [Fact]
+    public async Task 經真實pipe執行且中斷時取消()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Once;
+        var name = $"keywarden-test-{Guid.NewGuid():N}"[..30];
+        await using var server = new PipeServer(name, _broker.HandleAsync);
+        server.Start();
+        async Task<NamedPipeClientStream> Connect()
+        {
+            var c = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await c.ConnectAsync(3000, Ct);
+            return c;
+        }
+
+        await using (var c = await Connect())
+        {
+            await Wire.WriteAsync<ClientMessage>(c, Command(args: ["secret"]), Ct);
+            var got = new List<ServerMessage>();
+            while (await Wire.ReadAsync<ServerMessage>(c, Ct) is { } m) { got.Add(m); if (m is Exited or Failed) break; }
+            Assert.Equal(new Exited(0), got[^1]);
+            Assert.Contains("[已遮蔽]", Encoding.UTF8.GetString([.. got.OfType<Output>().SelectMany(o => o.Data)]));
+        }
+
+        await using (var c = await Connect())
+        {
+            await c.WriteAsync(new byte[] { 2, 0, 0, 0, (byte)'{', (byte)'}' }, Ct);
+            Assert.Equal(BrokerError.Invalid, Error((await Wire.ReadAsync<ServerMessage>(c, Ct))!));
+        }
+
+        var cancelled = new TaskCompletionSource();
+        _approver.OnAsk = async (_, cancel) =>
+        {
+            try { await Task.Delay(-1, cancel); } finally { cancelled.SetResult(); }
+            return ApprovalAnswer.Once;
+        };
+        var asked = _approver.Asked.Count;
+        await using (var c = await Connect())
+        {
+            await Wire.WriteAsync<ClientMessage>(c, Command(), Ct);
+            for (var i = 0; i < 300 && _approver.Asked.Count == asked; i++) await Task.Delay(10, Ct);
+        }
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.False(Ran());
+    }
+}

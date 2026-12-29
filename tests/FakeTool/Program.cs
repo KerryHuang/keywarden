@@ -17,6 +17,7 @@ switch (args[0])
     case "args": Print(JsonSerializer.Serialize(args[1..])); return 0;
     case "env": Print(JsonSerializer.Serialize(args[1..].ToDictionary(n => n, Environment.GetEnvironmentVariable))); return 0;
     case "cwd": Print(Environment.CurrentDirectory); return 0;
+    case "touch": File.WriteAllText(args[1], "x"); return 0;
     case "exit": return int.Parse(args[1]);
     case "stdin": Print(Console.In.ReadToEnd().Length.ToString()); return 0;
     case "secret":

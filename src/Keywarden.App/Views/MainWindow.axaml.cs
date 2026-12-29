@@ -31,6 +31,9 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
+    /// <summary>已上鎖時，在解鎖畫面說明為什麼跳出來。</summary>
+    public void ShowNotice(string text) => (Content as UnlockView)?.ShowNotice(text);
+
     void Render()
     {
         foreach (var dialog in OwnedWindows.ToList()) dialog.Close();

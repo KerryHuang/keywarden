@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Keywarden.App.Views.ApprovalWindow" Title="要求使用帳密 - keywarden" Width="600" SizeToContent="Height"
+        CanResize="False" Topmost="True" WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="20" Spacing="16">
+    <TextBlock Text="要求使用帳密" FontSize="20" FontWeight="SemiBold" />
+    <Grid ColumnDefinitions="60,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Classes="hint" Text="來源" />
+      <SelectableTextBlock x:Name="SourceText" Grid.Column="1" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="1" Classes="hint" Text="帳密" />
+      <SelectableTextBlock x:Name="CredentialText" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock Grid.Row="2" Classes="hint" Text="主機" />
+      <SelectableTextBlock x:Name="HostText" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="3" Classes="hint" Text="執行" />
+      <SelectableTextBlock x:Name="ExecutableText" Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="4" Classes="hint" Text="參數" />
+      <ScrollViewer Grid.Row="4" Grid.Column="1" MaxHeight="180" AllowAutoHide="False">
+        <SelectableTextBlock x:Name="ArgumentsText" TextWrapping="Wrap" />
+      </ScrollViewer>
+      <TextBlock Grid.Row="5" Classes="hint" Text="目錄" />
+      <SelectableTextBlock x:Name="DirectoryText" Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="6" Classes="hint" Text="變數" />
+      <ScrollViewer Grid.Row="6" Grid.Column="1" MaxHeight="100">
+        <SelectableTextBlock x:Name="VariablesText" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Grid>
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="DenyButton" Content="拒絕" IsCancel="True" Click="OnDeny" />
+      <Button x:Name="OnceButton" Content="允許一次" IsEnabled="False" Click="OnOnce" />
+      <Button x:Name="HourButton" Content="允許 1 小時" IsEnabled="False" Click="OnHour" />
+    </StackPanel>
+  </StackPanel>
+</Window>

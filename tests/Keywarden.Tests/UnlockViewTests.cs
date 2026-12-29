@@ -143,4 +143,23 @@ public sealed class UnlockViewTests : IDisposable
         _a.Vault.Lock();
         Assert.True(string.IsNullOrEmpty(v.PasswordInput.Text));
     }
+
+    [AvaloniaFact]
+    public async Task 程式要求時說明原因並等到解鎖()
+    {
+        _a.F.CreateFile();
+        _a.Vault.Lock();
+        var window = new Keywarden.App.Views.MainWindow(_a.Services);
+        var approver = new Keywarden.App.Broker.UiApprover(_a.Vault, window.ShowNotice, _a.F.Time);
+        var asked = approver.RequestUnlockAsync("排程\n", TestContext.Current.CancellationToken);
+        Assert.Contains("排程⟨U+000A⟩", ((UnlockView)window.Content!).NoticeText.Text);
+        Assert.False(asked.IsCompleted);
+        await _a.Vault.UnlockAsync(Password);
+        Assert.True(await asked.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        _a.Vault.Lock();
+        asked = approver.RequestUnlockAsync("排程", TestContext.Current.CancellationToken);
+        _a.F.Time.Advance(TimeSpan.FromMinutes(2));
+        Assert.False(await asked.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        window.CloseForExit();
+    }
 }

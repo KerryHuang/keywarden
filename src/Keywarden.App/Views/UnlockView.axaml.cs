@@ -48,6 +48,8 @@ public sealed partial class UnlockView : UserControl
         PasswordInput.Focus();
     }
 
+    public void ShowNotice(string text) => (NoticeText.Text, NoticeText.IsVisible) = (text, true);
+
     void ShowError(string? text) => (ErrorText.Text, ErrorText.IsVisible) = (text, text is not null);
 
     async void OnSubmit(object? sender, RoutedEventArgs e)

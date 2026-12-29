@@ -12,6 +12,7 @@ public static class CommandRunner
 {
     /// <summary>程式結束後，仍握著輸出的背景子程序最多再等這麼久。</summary>
     static readonly TimeSpan DrainTime = TimeSpan.FromSeconds(1.5);
+    const int MaxArguments = 30_000; // Windows 的指令列上限約 32K 字元；也避免核准畫面無法顯示
     static readonly string[] WindowsExtensions = [".exe", ".com", ".cmd", ".bat"];
     // cmd.exe 會再解析一次參數，這些字元會讓實際執行內容與核准畫面不同
     static readonly SearchValues<char> BatchUnsafe = SearchValues.Create("\"%&|<>^!\r\n");
@@ -52,6 +53,7 @@ public static class CommandRunner
             if (name.Length == 0 || name.AsSpan().ContainsAny('=', '\0')) throw new CommandException($"環境變數名稱不正確：{name}");
             Value(request, field, "");
         }
+        if (request.Arguments.Sum(a => (long)a.Length) > MaxArguments) throw new CommandException("參數太長");
         if (request.Arguments.Any(a => a.Contains('\0'))) throw new CommandException("參數含有不允許的字元");
         if (Path.GetExtension(request.Executable).ToLowerInvariant() is ".cmd" or ".bat" && OperatingSystem.IsWindows()
             && request.Arguments.Append(request.Executable).Any(a => a.AsSpan().ContainsAny(BatchUnsafe)))
