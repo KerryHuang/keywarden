@@ -27,7 +27,7 @@ public sealed class BrokerService
 {
     static readonly TimeSpan GrantTime = TimeSpan.FromHours(1);
     readonly Dictionary<string, Grant> _grants = [];
-    readonly List<Pending> _pending = [];
+    readonly List<Pending> _pending = []; // 程式裡都在 UI 執行緒，但測試會同時從多個執行緒進來，存取時要鎖住
     readonly SemaphoreSlim _asking = new(1);
     readonly VaultController _vault;
     readonly IApprover _approver;
@@ -64,14 +64,14 @@ public sealed class BrokerService
         if (_vault.Data is not { } data) return;
         var deleted = data.Deleted.Select(d => d.Entry.Id).ToHashSet();
         foreach (var key in _grants.Where(g => deleted.Contains(g.Value.Request.EntryId)).Select(g => g.Key).ToList()) _grants.Remove(key);
-        foreach (var p in _pending) p.Deleted.UnionWith(deleted);
+        lock (_pending) foreach (var p in _pending) p.Deleted.UnionWith(deleted);
     }
 
     /// <summary>還原備份後，先前的核准與限時允許都不算數。</summary>
     void OnRestored()
     {
         _grants.Clear();
-        foreach (var p in _pending) p.Restored = true;
+        lock (_pending) foreach (var p in _pending) p.Restored = true;
     }
 
     /// <summary>更新前停止接受要求；還有要求在等待核准或執行中時不暫停並回傳 false。</summary>
@@ -129,9 +129,9 @@ public sealed class BrokerService
     async Task<int> RunAsync(RunCommand command, Func<ServerMessage, Task> send, CancellationToken cancel)
     {
         var pending = new Pending();
-        _pending.Add(pending);
+        lock (_pending) _pending.Add(pending);
         try { return await RunAsync(command, pending, send, cancel); }
-        finally { _pending.Remove(pending); }
+        finally { lock (_pending) _pending.Remove(pending); }
     }
 
     async Task<int> RunAsync(RunCommand command, Pending pending, Func<ServerMessage, Task> send, CancellationToken cancel)
