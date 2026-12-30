@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Text;
+using Avalonia.Headless.XUnit;
 using Keywarden.App;
 using Keywarden.App.Broker;
 using Keywarden.Core.Broker;
@@ -367,7 +368,7 @@ public sealed class BrokerTests : IDisposable
         Assert.Equal(new Exited(0), await Send(Command()));
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task 等待核准或執行中時不能暫停()
     {
         await Unlocked();
@@ -381,7 +382,7 @@ public sealed class BrokerTests : IDisposable
         Assert.True(_broker.TryPause());
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task 要求被中斷後可以暫停()
     {
         await Unlocked();
