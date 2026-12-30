@@ -277,4 +277,5 @@
   <data name="已允許 1 小時" xml:space="preserve"><value>Allowed for 1 hour</value></data>
   <data name="已拒絕" xml:space="preserve"><value>Denied</value></data>
   <data name="使用者拒絕" xml:space="preserve"><value>Denied by the user</value></data>
+  <data name="找不到資料夾 {0}" xml:space="preserve"><value>Folder not found: {0}</value></data>
 </root>

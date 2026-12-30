@@ -92,14 +92,17 @@ public static class SealedFile
         }
     }
 
-    static (Header, int End) ReadHeader(FileKind kind, byte[] file)
+    /// <summary>只看檔頭，不需要密碼；種類不符或檔頭損壞時丟 <see cref="SealedFileException"/>。</summary>
+    public static void CheckKind(FileKind kind, ReadOnlySpan<byte> file) => ReadHeader(kind, file);
+
+    static (Header, int End) ReadHeader(FileKind kind, ReadOnlySpan<byte> file)
     {
-        if (file.Length < PrefixSize || !file.AsSpan(0, 4).SequenceEqual(Magic(kind)))
+        if (file.Length < PrefixSize || !file[..4].SequenceEqual(Magic(kind)))
             throw new SealedFileException(kind == FileKind.Export ? T("這不是 keywarden 匯出檔，或檔案已損壞") : T("這不是 keywarden 保管檔，或檔案已損壞"));
-        var length = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(4));
+        var length = BinaryPrimitives.ReadInt32LittleEndian(file[4..]);
         if (length is <= 0 or > MaxHeaderSize || file.Length < PrefixSize + length + TagSize) throw new SealedFileException(T("檔案不完整或已損壞"));
         Header header;
-        try { header = JsonSerializer.Deserialize<Header>(file.AsSpan(PrefixSize, length), Json) ?? throw new JsonException(); }
+        try { header = JsonSerializer.Deserialize<Header>(file.Slice(PrefixSize, length), Json) ?? throw new JsonException(); }
         catch (Exception e) when (e is JsonException or FormatException or NotSupportedException) { throw new SealedFileException(T("檔頭已損壞")); }
         if (header.Kdf.MemoryKiB is < 8 or > 1048576 || header.Kdf.Passes is < 1 or > 10)
             throw new SealedFileException(T("金鑰推導參數超出允許範圍，檔案可能已損壞"));

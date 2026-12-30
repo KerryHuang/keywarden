@@ -226,4 +226,51 @@ public sealed class VaultStoreTests : IDisposable
         finally { Change(a => a.RemoveAccessRule(rule)); }
         Assert.Equal("最新", s.Data.Entries[0].Name);
     }
+
+    [Fact]
+    public void 在空白目錄從檔案還原後能以原密碼解鎖()
+    {
+        CreateWith("資料庫").Dispose();
+        var copy = _dir["copy.kwv"];
+        File.WriteAllBytes(copy, _store.ReadSealed());
+        var fresh = new VaultStore(_dir["new/computer"], new(8192, 1), _time);
+        fresh.RestoreFile(copy);
+        using var s = fresh.Unlock(Password);
+        Assert.Equal("資料庫", Assert.Single(s.Data.Entries).Name);
+        Assert.True(File.Exists(copy));
+    }
+
+    [Fact]
+    public void 從檔案還原後授權清空()
+    {
+        var copy = _dir["copy.kwv"];
+        using (var s = CreateWith("資料庫"))
+        {
+            s.Save(s.Data.Authorize(Keywarden.Core.Broker.UseRequest.For(s.Data.Entries[0], "/bin/tool", [], "/w", new Dictionary<string, string>()), default));
+            File.WriteAllBytes(copy, _store.ReadSealed());
+        }
+        _store.RestoreFile(copy);
+        using (var s = _store.Unlock(Password)) Assert.Empty(s.Data.Authorizations);
+    }
+
+    [Fact]
+    public void 選到匯出檔或隨便的檔案時拒絕且現有保管檔不變()
+    {
+        CreateWith("資料庫").Dispose();
+        var before = _store.ReadSealed();
+        var export = Path.Combine(AppContext.BaseDirectory, "Fixtures", "export-win.kwx");
+        foreach (var path in new[] { export, _dir.Write("note.txt", "hello"), _dir.Write("empty.kwv", "") })
+            Assert.Throws<SealedFileException>(() => _store.RestoreFile(path));
+        Assert.Equal(before, _store.ReadSealed());
+        Assert.Empty(Directory.GetFiles(_dir["home"], "vault.damaged-*"));
+        Assert.False(File.Exists(_dir["home/restored"]));
+    }
+
+    [Fact]
+    public void 選到目前的保管檔本身也不遺失資料()
+    {
+        CreateWith("資料庫").Dispose();
+        _store.RestoreFile(_store.FilePath);
+        Assert.Equal("資料庫", NameAfterUnlock());
+    }
 }

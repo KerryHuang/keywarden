@@ -28,7 +28,7 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     string AuditPath => Path.Combine(directory, "audit.kwa");
     /// <summary>存在時，下次開啟要清掉授權。用檔案記錄，因為還原時沒有金鑰可以改內容。</summary>
     string RestoredMark => Path.Combine(directory, "restored");
-    string BackupDirectory => Path.Combine(directory, "backups");
+    public string BackupDirectory => Path.Combine(directory, "backups");
 
     public bool Exists => File.Exists(FilePath);
 
@@ -43,23 +43,24 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
         return new(this, data, key, slot);
     }
 
-    public VaultSession Unlock(string password) => ToSession(SealedFile.OpenWithPassword(FileKind.Vault, ReadFile(), password));
+    public VaultSession Unlock(string password) => ToSession(SealedFile.OpenWithPassword(FileKind.Vault, ReadSealed(), password));
 
-    public VaultSession UnlockWithKey(ReadOnlySpan<byte> dataKey) => ToSession(SealedFile.OpenWithKey(FileKind.Vault, ReadFile(), dataKey));
+    public VaultSession UnlockWithKey(ReadOnlySpan<byte> dataKey) => ToSession(SealedFile.OpenWithKey(FileKind.Vault, ReadSealed(), dataKey));
 
     /// <summary>新到舊。</summary>
-    public IReadOnlyList<BackupInfo> ListBackups() => !Directory.Exists(BackupDirectory) ? [] :
-        [.. from path in Directory.EnumerateFiles(BackupDirectory, "vault-*.kwv")
-            let created = ParseStamp(path)
-            where created is not null
-            orderby created descending
-            select new BackupInfo(path, created.Value)];
+    public IReadOnlyList<BackupInfo> ListBackups() => BackupName.List(BackupDirectory);
 
     /// <summary>現有的檔案改名保留，不刪除。備份裡的授權可能已撤銷，還原後一律失效。</summary>
-    public void RestoreBackup(BackupInfo backup)
+    public void RestoreBackup(BackupInfo backup) => RestoreFile(backup.Path);
+
+    /// <summary>從任意位置的備份檔還原；不是保管檔時丟 <see cref="SealedFileException"/>，現有檔案不變。</summary>
+    public void RestoreFile(string path)
     {
+        var content = File.ReadAllBytes(path);
+        SealedFile.CheckKind(FileKind.Vault, content);
+        Directory.CreateDirectory(directory);
         var temp = FilePath + ".tmp";
-        File.Copy(backup.Path, temp, true);
+        File.WriteAllBytes(temp, content);
         File.WriteAllBytes(RestoredMark, []);
         if (Exists) File.Move(FilePath, UniquePath(directory, "vault.damaged-", ".kwv"));
         File.Move(temp, FilePath);
@@ -128,7 +129,8 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
         AtomicFile.Write(AuditPath, SealedFile.Seal(FileKind.Audit, plain, key, slot));
     }
 
-    byte[] ReadFile()
+    /// <summary>加密的保管檔原樣，供另存備份。</summary>
+    public byte[] ReadSealed()
     {
         try { return File.ReadAllBytes(FilePath); }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { throw new SealedFileException(T("找不到保管檔")); }
@@ -158,9 +160,6 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
             if (!File.Exists(path)) return path;
         }
     }
-
-    static DateTimeOffset? ParseStamp(string path) =>
-        DateTimeOffset.TryParseExact(Path.GetFileNameWithoutExtension(path)["vault-".Length..], Stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null;
 }
 
 /// <summary>已解鎖的保管檔；Dispose 時清除金鑰。</summary>

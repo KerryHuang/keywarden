@@ -6,7 +6,12 @@ namespace Keywarden.Core;
 public enum Theme { System, Light, Dark }
 
 /// <summary>不含秘密的偏好設定，以明文 JSON 保存。</summary>
-public sealed record Settings(bool RememberComputer = false, int AutoLockMinutes = 15, Theme Theme = Theme.System, Language Language = Language.System);
+public sealed record Settings(bool RememberComputer = false, int AutoLockMinutes = 15, Theme Theme = Theme.System, Language Language = Language.System,
+    string[]? BackupFolders = null, DateTimeOffset? PasswordChangedAt = null)
+{
+    /// <summary>另存備份的資料夾；沒設定時是空的。</summary>
+    public string[] BackupFolders { get; init; } = BackupFolders ?? [];
+}
 
 public sealed class SettingsStore(string path)
 {
@@ -31,7 +36,7 @@ public sealed class SettingsStore(string path)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
-    static Settings Clamp(Settings s) => s with { AutoLockMinutes = Math.Clamp(s.AutoLockMinutes, 1, 240) };
+    static Settings Clamp(Settings s) => s with { AutoLockMinutes = Math.Clamp(s.AutoLockMinutes, 1, 240), BackupFolders = [.. s.BackupFolders?.Where(f => !string.IsNullOrWhiteSpace(f)) ?? []] };
 
     /// <summary>以名稱保存；不認得的值只有這一欄回到預設，不影響其他設定。</summary>
     sealed class NameOrDefault<TEnum> : JsonConverter<TEnum> where TEnum : struct, Enum

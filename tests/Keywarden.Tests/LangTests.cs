@@ -102,6 +102,21 @@ public sealed partial class LangTests : IDisposable
         Assert.Contains("\"Dark\"", File.ReadAllText(path));
         Assert.Equal(new Settings(true, 30, Theme.Dark, Language.English), new SettingsStore(path).Current);
     }
+
+    [Fact]
+    public void 備份位置與變更主密碼時間會保存且舊設定檔讀得到()
+    {
+        using var dir = new TempDir();
+        var path = dir.Write("settings.json", """{"RememberComputer":true,"AutoLockMinutes":30}""");
+        Assert.Empty(new SettingsStore(path).Current.BackupFolders);
+        var changed = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+        new SettingsStore(path).Save(new(BackupFolders: ["/a", "/b"], PasswordChangedAt: changed));
+        var read = new SettingsStore(path).Current;
+        Assert.Equal(["/a", "/b"], read.BackupFolders);
+        Assert.Equal(changed, read.PasswordChangedAt);
+        dir.Write("settings.json", """{"BackupFolders":[null,"","/c"]}""");
+        Assert.Equal(["/c"], new SettingsStore(path).Current.BackupFolders);
+    }
 }
 
 /// <summary>掃描原始碼裡的翻譯鍵與漏翻的中文。</summary>
