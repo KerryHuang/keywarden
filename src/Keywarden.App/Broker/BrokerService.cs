@@ -86,7 +86,10 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     }
 
     /// <summary>已允許的要求。密碼取自決定當下的保管檔。</summary>
-    sealed record Decision(UseOutcome Outcome, UseRequest Request, string Password);
+    sealed record Decision(UseOutcome Outcome, UseRequest Request, string Password)
+    {
+        public override string ToString() => $"Decision {Outcome}";
+    }
 
     async Task<int> RunAsync(RunCommand command, Func<ServerMessage, Task> send, CancellationToken cancel)
     {

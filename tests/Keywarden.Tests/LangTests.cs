@@ -104,16 +104,15 @@ public sealed partial class LangTests : IDisposable
     }
 
     [Fact]
-    public void 備份位置與變更主密碼時間會保存且舊設定檔讀得到()
+    public void 備份位置與停用的金鑰會保存且舊設定檔讀得到()
     {
         using var dir = new TempDir();
         var path = dir.Write("settings.json", """{"RememberComputer":true,"AutoLockMinutes":30}""");
         Assert.Empty(new SettingsStore(path).Current.BackupFolders);
-        var changed = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
-        new SettingsStore(path).Save(new(BackupFolders: ["/a", "/b"], PasswordChangedAt: changed));
+        new SettingsStore(path).Save(new(BackupFolders: ["/a", "/b"], RetiredKeys: ["0A"]));
         var read = new SettingsStore(path).Current;
         Assert.Equal(["/a", "/b"], read.BackupFolders);
-        Assert.Equal(changed, read.PasswordChangedAt);
+        Assert.Equal(["0A"], read.RetiredKeys);
         dir.Write("settings.json", """{"BackupFolders":[null,"","/c"]}""");
         Assert.Equal(["/c"], new SettingsStore(path).Current.BackupFolders);
     }

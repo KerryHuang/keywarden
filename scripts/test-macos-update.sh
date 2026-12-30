@@ -3,6 +3,7 @@
 set -euo pipefail
 [ "${CI:-}" = true ] || { echo "只在 CI 執行" >&2; exit 1; }
 cd "$(dirname "$0")/.."
+bash scripts/test-replace-app.sh
 
 pass() { echo "通過：$1"; }
 fail() { echo "失敗：$1" >&2; exit 1; }

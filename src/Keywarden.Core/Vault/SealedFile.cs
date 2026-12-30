@@ -95,6 +95,16 @@ public static class SealedFile
     /// <summary>只看檔頭，不需要密碼；種類不符或檔頭損壞時丟 <see cref="SealedFileException"/>。</summary>
     public static void CheckKind(FileKind kind, ReadOnlySpan<byte> file) => ReadHeader(kind, file);
 
+    /// <summary>辨識檔案用哪一個主密碼封存的，不需要密碼：鹽只在建立與變更主密碼時更換，也本來就是明文。不是保管檔時為 null。</summary>
+    /// <param name="file">整個檔案，或開頭至少 <see cref="KeyIdLength"/> bytes。</param>
+    public static string? KeyId(ReadOnlySpan<byte> file)
+    {
+        try { return SaltId(ReadHeader(FileKind.Vault, file).Item1.Salt); } catch (SealedFileException) { return null; }
+    }
+
+    internal const int KeyIdLength = PrefixSize + MaxHeaderSize + TagSize;
+    internal static string SaltId(byte[] salt) => Convert.ToHexString(salt);
+
     static (Header, int End) ReadHeader(FileKind kind, ReadOnlySpan<byte> file)
     {
         if (file.Length < PrefixSize || !file[..4].SequenceEqual(Magic(kind)))

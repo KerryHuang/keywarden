@@ -182,6 +182,9 @@ public sealed class VaultSession : IDisposable
         _data = data;
     }
 
+    /// <summary>目前主密碼的 <see cref="SealedFile.KeyId(ReadOnlySpan{byte})"/>。</summary>
+    public string KeyId { get { Check(); return SealedFile.SaltId(_slot.Salt); } }
+
     public bool VerifyPassword(string password)
     {
         Check();

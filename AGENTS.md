@@ -9,5 +9,5 @@
 - 檔案格式的相容性：`tests/Keywarden.Tests/Fixtures/export-win.kwx` 必須一直能開啟。格式要改就換識別碼，不改這個檔。
 - 平台呼叫（`WindowsKeyStore`、`MacKeyStore`、`ScreenLockWatcher`）改了要在該平台實機跑測試。
 - 介面文字：程式寫 `T("中文原文")`，XAML 寫 `{l:T '中文原文'}`，英文對照加在 `src/Keywarden.Core/Text/English.resx`；`LangTests` 會擋下漏翻。環境名稱顯示時一律經過 `EnvironmentNames`，存檔、協定與授權用原名。
-- 更新時新舊版本會並存：協定只能新增欄位（`Fixtures/protocol-v1.json` 固定既有內容）；安裝檔的參數（`/RELAUNCH=1`、`--updated=`、`--update-failed`）與 mutex 名稱 `keywarden-running` 不能改。
-- 安裝檔改了要跑 `scripts/package-windows.ps1 -TestBuild` 與 `scripts/test-windows-installer.ps1`，後者裝到暫存目錄，不碰正式安裝。發布前改 `Directory.Build.props` 的版本，標籤 `v<版本>` 要一致。
+- 更新時新舊版本會並存：協定只能新增欄位（`Fixtures/protocol-v1.json` 固定既有內容）；安裝檔的參數（`/RELAUNCH=1`、`--updated=`、`--update-failed`）、mutex 名稱（`keywarden-running`、`keywarden-installing`）與舊檔資料夾的 `unfinished` 標記不能改。
+- 安裝檔改了要跑 `scripts/package-windows.ps1 -TestBuild` 與 `scripts/test-windows-installer.ps1`，後者裝到暫存目錄，不碰正式安裝；`replace-app.sh` 改了跑 `scripts/test-replace-app.sh`。發布前改 `Directory.Build.props` 的版本，標籤 `v<版本>` 要一致。

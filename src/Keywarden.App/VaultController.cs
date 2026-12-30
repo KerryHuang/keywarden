@@ -109,14 +109,13 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public async Task<string?> ChangePasswordAsync(string current, string next)
     {
         var session = Session;
-        var (warning, changedAt) = await InBackground(s =>
-        {
-            if (!s.VerifyPassword(current)) throw new VaultRuleException(T("目前的主密碼不對"));
-            // 和 ReadSealedAsync 一樣在鎖內取時間，才能分辨讀到的是變更前或變更後
-            return (s.ChangePassword(next), time.GetUtcNow());
-        });
-        try { UpdateSettings(Settings with { PasswordChangedAt = changedAt }); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warning ??= T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
+        PasswordRule.Check(next);
+        var retired = await InBackground(s => s.VerifyPassword(current) ? s.KeyId : throw new VaultRuleException(T("目前的主密碼不對")));
+        // 變更前就記下：途中結束程式的話，下次解鎖仍會清掉另存位置的舊備份
+        string? unrecorded = null;
+        try { UpdateSettings(Settings with { RetiredKeys = [.. Settings.RetiredKeys.Append(retired).Distinct()] }); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unrecorded = T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
+        var warning = await InBackground(s => s.ChangePassword(next)) ?? unrecorded;
         Saved?.Invoke();
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
         try { await RefreshKeyAsync(session); return Describe(warning); }
@@ -161,6 +160,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         lock (_gate)
         {
             restore();
+            _lockRequests++; // 還在等金鑰推導的解鎖拿到的是還原前的內容，要作廢
             CloseSession();
         }
         StateChanged?.Invoke();
@@ -236,6 +236,16 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         StateChanged?.Invoke();
     }
 
+    /// <summary>等待背景工作，上鎖時就不再等並丟 <see cref="OperationCanceledException"/>；工作可能卡很久，不能讓它留住已解密的畫面。</summary>
+    public async Task<T> WhileUnlocked<T>(Task<T> work)
+    {
+        using var locked = new CancellationTokenSource();
+        void OnStateChanged() { if (State != VaultState.Unlocked) locked.Cancel(); }
+        StateChanged += OnStateChanged;
+        try { OnStateChanged(); return await work.WaitAsync(locked.Token); }
+        finally { StateChanged -= OnStateChanged; }
+    }
+
     /// <summary>使用者有操作，重新計算閒置時間。</summary>
     public void Touch() => _idle?.Change(TimeSpan.FromMinutes(Settings.AutoLockMinutes), Timeout.InfiniteTimeSpan);
 
@@ -247,7 +257,8 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     async Task OpenAsync(Func<VaultSession> open, int requests)
     {
         if (_session is not null) throw new InvalidOperationException(T("已經解鎖"));
-        var session = await Task.Run(open);
+        // 開啟時可能會寫回檔案（還原後清授權），不能和還原交錯
+        var session = await Task.Run(() => { lock (_gate) return open(); });
         // 推導金鑰的期間電腦可能已鎖定，以上鎖要求為準
         if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }
         _session = session;

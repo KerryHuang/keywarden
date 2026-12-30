@@ -25,10 +25,10 @@ public sealed record UpdateInstaller(string Suffix, Func<string, bool> Start)
         return directory.EndsWith(".app" + inside, StringComparison.Ordinal) ? directory[..^inside.Length] : null;
     }
 
-    /// <summary>刪除更新時換下來的舊檔；還在執行的 kw 刪不掉，留到下次。</summary>
+    /// <summary>刪除更新時換下來的舊檔；還在執行的 kw 刪不掉，留到下次。安裝沒完成又還原不完整的（有 unfinished）可能是唯一的一份，不刪。</summary>
     public static void RemoveOld(string directory)
     {
-        foreach (var old in Directory.EnumerateDirectories(directory, "old-*"))
+        foreach (var old in Directory.EnumerateDirectories(directory, "old-??????????????").Where(d => Path.GetFileName(d)[4..].All(char.IsAsciiDigit) && !File.Exists(Path.Combine(d, "unfinished"))))
             Try(() => { Directory.Delete(old, true); return true; });
     }
 

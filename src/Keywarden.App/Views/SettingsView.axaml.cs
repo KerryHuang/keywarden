@@ -220,7 +220,7 @@ public sealed partial class SettingsView : UserControl
 
     void OnAddFolder(object? sender, RoutedEventArgs e) => Run(async () =>
     {
-        if (await _services.Files.FolderAsync(Owner) is { } folder) await _services.Backups.AddAsync(folder);
+        if (await _services.Files.FolderAsync(Owner) is { } folder) _services.Backups.Add(folder);
         return null;
     });
 
@@ -228,12 +228,16 @@ public sealed partial class SettingsView : UserControl
     {
         CheckUpdateButton.IsEnabled = false;
         UpdateText.Text = T("正在檢查…");
-        UpdateText.Text = await _services.Updates.CheckAsync() switch
+        try
         {
-            CheckFailed failed => failed.Reason,
-            Ready ready => T("新版 {0} 已備妥", ready.Version.ToString(3)),
-            _ => T("已是最新版"),
-        };
+            UpdateText.Text = await Vault.WhileUnlocked(_services.Updates.CheckAsync()) switch
+            {
+                CheckFailed failed => failed.Reason,
+                Ready ready => T("新版 {0} 已備妥", ready.Version.ToString(3)),
+                _ => T("已是最新版"),
+            };
+        }
+        catch (OperationCanceledException) { return; } // 已上鎖，這個畫面不再使用；下載會繼續
         CheckUpdateButton.IsEnabled = true;
     }
 

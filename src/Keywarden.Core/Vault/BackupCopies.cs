@@ -22,29 +22,40 @@ static class BackupName
 }
 
 /// <summary>把加密的保管檔另存到使用者選的資料夾，例如會同步到雲端的資料夾。</summary>
-/// <param name="machine">電腦名稱；多台電腦共用同一個位置時各用各的子資料夾。</param>
+/// <param name="machine">電腦名稱；多台電腦共用同一個位置時各用各的子資料夾；同名時以 <see cref="SealedFile.KeyId(ReadOnlySpan{byte})"/> 區分，不清理別人的。</param>
 public sealed class BackupCopies(string machine)
 {
     const int Keep = 5;
     readonly string _name = "keywarden-" + Clean(machine);
 
-    /// <param name="readAt">讀取 <paramref name="vault"/> 的時間，用來判斷它屬於變更主密碼之前或之後。</param>
-    /// <param name="passwordChangedAt">早於這個時間的備份仍可用舊密碼開啟，寫入成功後刪除。</param>
-    public void Write(string folder, byte[] vault, DateTimeOffset readAt, DateTimeOffset? passwordChangedAt)
+    /// <param name="readAt">讀取 <paramref name="vault"/> 的時間，用在檔名。</param>
+    /// <param name="retired">變更主密碼前用過的金鑰；這些備份仍可用舊密碼開啟，寫入成功後刪除。</param>
+    public void Write(string folder, byte[] vault, DateTimeOffset readAt, IReadOnlyCollection<string> retired)
     {
+        SealedFile.CheckKind(FileKind.Vault, vault); // 損壞的內容不能擠掉好的備份
         // 不自行建立：磁碟沒掛載時會變成寫進本機的同名資料夾
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(T("找不到資料夾"));
         var target = Directory.CreateDirectory(Path.Combine(folder, _name)).FullName;
-        var latest = BackupName.List(target).FirstOrDefault();
-        if (latest is null || !File.ReadAllBytes(latest.Path).AsSpan().SequenceEqual(vault))
+        var current = SealedFile.KeyId(vault);
+        var all = BackupName.List(target).Select(b => (b.Path, b.CreatedAt, Key: KeyId(b.Path))).ToList();
+        var mine = all.Where(b => b.Key == current).Select(b => b.Path).ToList();
+        var write = mine.Count == 0 || !File.ReadAllBytes(mine[0]).AsSpan().SequenceEqual(vault);
+        if (write)
         {
             // 時鐘倒退時接在最新一份之後，清理才不會刪到剛寫好的
-            var at = latest is not null && readAt <= latest.CreatedAt ? latest.CreatedAt.AddMilliseconds(1) : readAt;
+            var at = all.Count > 0 && readAt <= all[0].CreatedAt ? all[0].CreatedAt.AddMilliseconds(1) : readAt;
             AtomicFile.Write(Path.Combine(target, BackupName.For(at)), vault);
         }
-        // 最新一份就是目前的內容，不論時間都要留著
-        var older = BackupName.List(target).Skip(1).ToList();
-        foreach (var backup in older.Where((b, i) => i >= Keep - 1 || b.CreatedAt < passwordChangedAt)) File.Delete(backup.Path);
+        // 還原後目前用的可能就是停用過的金鑰，那時要留著；認不得的可能是同名電腦的，也不動
+        var old = all.Where(b => b.Key is not null && b.Key != current && retired.Contains(b.Key)).Select(b => b.Path);
+        foreach (var path in mine.Skip(write ? Keep - 1 : Keep).Concat(old)) File.Delete(path);
+    }
+
+    static string? KeyId(string path)
+    {
+        using var file = File.OpenRead(path);
+        var head = new byte[SealedFile.KeyIdLength];
+        return SealedFile.KeyId(head.AsSpan(0, file.ReadAtLeast(head, head.Length, false)));
     }
 
     /// <summary>換掉任一平台不能用在檔名的字元；雲端資料夾可能同步到另一個平台。</summary>

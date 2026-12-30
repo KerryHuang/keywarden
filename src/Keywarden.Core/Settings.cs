@@ -6,11 +6,13 @@ namespace Keywarden.Core;
 public enum Theme { System, Light, Dark }
 
 /// <summary>不含秘密的偏好設定，以明文 JSON 保存。</summary>
+/// <param name="RetiredKeys">變更主密碼前的 <see cref="Vault.SealedFile.KeyId"/>；另存位置裡這些備份仍可用舊密碼開啟，要刪除。</param>
 public sealed record Settings(bool RememberComputer = false, int AutoLockMinutes = 15, Theme Theme = Theme.System, Language Language = Language.System,
-    string[]? BackupFolders = null, DateTimeOffset? PasswordChangedAt = null)
+    string[]? BackupFolders = null, string[]? RetiredKeys = null)
 {
     /// <summary>另存備份的資料夾；沒設定時是空的。</summary>
     public string[] BackupFolders { get; init; } = BackupFolders ?? [];
+    public string[] RetiredKeys { get; init; } = RetiredKeys ?? [];
 }
 
 public sealed class SettingsStore(string path)
@@ -36,7 +38,8 @@ public sealed class SettingsStore(string path)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
-    static Settings Clamp(Settings s) => s with { AutoLockMinutes = Math.Clamp(s.AutoLockMinutes, 1, 240), BackupFolders = [.. s.BackupFolders?.Where(f => !string.IsNullOrWhiteSpace(f)) ?? []] };
+    static Settings Clamp(Settings s) => s with { AutoLockMinutes = Math.Clamp(s.AutoLockMinutes, 1, 240), BackupFolders = NonEmpty(s.BackupFolders), RetiredKeys = NonEmpty(s.RetiredKeys) };
+    static string[] NonEmpty(string[]? values) => [.. values?.Where(v => !string.IsNullOrWhiteSpace(v)) ?? []];
 
     /// <summary>以名稱保存；不認得的值只有這一欄回到預設，不影響其他設定。</summary>
     sealed class NameOrDefault<TEnum> : JsonConverter<TEnum> where TEnum : struct, Enum

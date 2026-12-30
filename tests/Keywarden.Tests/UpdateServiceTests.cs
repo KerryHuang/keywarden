@@ -30,6 +30,14 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.True(_a.Window.IsEnabled);
     }
 
+    /// <summary>已恢復接受 kw 的要求。</summary>
+    async Task AssertAccepting()
+    {
+        ServerMessage? reply = null;
+        await _a.Broker.HandleAsync(new ListCredentials(null), m => { reply = m; return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        Assert.IsType<CredentialList>(reply);
+    }
+
     [AvaloniaFact]
     public async Task 備妥後顯示更新列與系統匣項目()
     {
@@ -102,7 +110,7 @@ public sealed class UpdateServiceTests : IDisposable
         await Refused(v, "安裝檔已變更");
         Assert.Null(U.Ready);
         Assert.False(v.Update.InstallButton.IsEffectivelyVisible);
-        Assert.True(_a.Broker.TryPause()); // 已恢復接受要求
+        await AssertAccepting();
     }
 
     [AvaloniaFact]
@@ -114,7 +122,7 @@ public sealed class UpdateServiceTests : IDisposable
         await Ui.Until(() => v.Update.MessageText.Text?.Contains("無法啟動安裝程式") == true);
         Assert.Equal(0, _a.Exits);
         Assert.True(_a.Window.IsEnabled);
-        Assert.True(_a.Broker.TryPause());
+        await AssertAccepting();
     }
 
     [AvaloniaFact]
@@ -186,10 +194,13 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public void 啟動時清掉換下來的舊檔()
     {
-        _a.F.Dir.Write("app/old-20261230/kw.exe", "");
+        _a.F.Dir.Write("app/old-20261230090000/kw.exe", "");
+        _a.F.Dir.Write("app/old-20261230100000/kw.exe", "");
+        _a.F.Dir.Write("app/old-20261230100000/unfinished", ""); // 安裝沒有完成，可能是唯一的一份
+        _a.F.Dir.Write("app/old-notes/mine.txt", "");
         _a.F.Dir.Write("app/kw.exe", "");
         UpdateInstaller.RemoveOld(_a.F.Dir["app"]);
-        Assert.Equal(["kw.exe"], Directory.GetFileSystemEntries(_a.F.Dir["app"]).Select(f => Path.GetFileName(f)!));
+        Assert.Equal(["kw.exe", "old-20261230100000", "old-notes"], Directory.GetFileSystemEntries(_a.F.Dir["app"]).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
     }
 
     /// <summary>由 scripts/test-*-update 與 test-windows-installer 在準備好的環境執行，平常略過。</summary>

@@ -31,11 +31,11 @@ public sealed class BackupSchedulerTests : IDisposable
     {
         _f.CreateFile(_f.Entry());
         _f.Settings.Save(_f.Settings.Current with { BackupFolders = folders });
-        _s = new(_f.Vault, (folder, content, readAt, changed) =>
+        _s = new(_f.Vault, (folder, content, readAt, retired) =>
         {
             Interlocked.Increment(ref _writes);
             if (folder == _stuck) _release.Wait();
-            try { _copies.Write(folder, content, readAt, changed); } finally { Interlocked.Increment(ref _finished); }
+            try { _copies.Write(folder, content, readAt, retired); } finally { Interlocked.Increment(ref _finished); }
         }, _f.Dir["home"], _f.Time);
         await _f.Vault.UnlockAsync(Password);
     }
@@ -151,7 +151,8 @@ public sealed class BackupSchedulerTests : IDisposable
     {
         await Unlocked();
         var a = Folder("a");
-        await _s.AddAsync(a + Path.DirectorySeparatorChar);
+        _s.Add(a + Path.DirectorySeparatorChar);
+        await Ui.Until(() => Status(a).LastSuccess is not null);
         Assert.True(UpToDate(a));
         Assert.Equal(_f.Time.GetUtcNow(), Status(a).LastSuccess);
         Assert.Equal([a], new Core.SettingsStore(_f.Dir["home/settings.json"]).Current.BackupFolders);
@@ -162,12 +163,12 @@ public sealed class BackupSchedulerTests : IDisposable
     {
         var a = Folder("a");
         await Unlocked(a);
-        await Assert.ThrowsAsync<VaultRuleException>(() => _s.AddAsync(a));
-        if (OperatingSystem.IsWindows()) await Assert.ThrowsAsync<VaultRuleException>(() => _s.AddAsync(a.ToUpperInvariant()));
-        await Assert.ThrowsAsync<VaultRuleException>(() => _s.AddAsync(_f.Dir["home"]));
-        await Assert.ThrowsAsync<VaultRuleException>(() => _s.AddAsync(Folder("home/backups")));
+        Assert.Throws<VaultRuleException>(() => _s.Add(a));
+        if (OperatingSystem.IsWindows()) Assert.Throws<VaultRuleException>(() => _s.Add(a.ToUpperInvariant()));
+        Assert.Throws<VaultRuleException>(() => _s.Add(_f.Dir["home"]));
+        Assert.Throws<VaultRuleException>(() => _s.Add(Folder("home/backups")));
         Assert.Equal(a, Assert.Single(_s.Status).Folder);
-        await _s.AddAsync(Folder("home-2"));
+        _s.Add(Folder("home-2"));
     }
 
     [AvaloniaFact]
@@ -192,5 +193,53 @@ public sealed class BackupSchedulerTests : IDisposable
         Directory.CreateDirectory(_f.Dir["home/settings.json"]);
         Assert.Contains("仍可用舊密碼開啟", await _f.Vault.ChangePasswordAsync(Password, Next));
         Assert.True(await _f.Vault.VerifyPasswordAsync(Next));
+    }
+
+    [AvaloniaFact]
+    public async Task 卡住時移除再加入不會留下舊密碼的檔案()
+    {
+        var a = _stuck = Folder("a");
+        await Unlocked(a);
+        await Ui.Until(() => _writes == 1); // 手上是舊密碼的內容
+        _s.Remove(a);
+        Assert.Null(await _f.Vault.ChangePasswordAsync(Password, Next));
+        _s.Add(a);
+        Assert.Null(Assert.Single(_s.Status).LastSuccess);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(1, _writes); // 同一個位置不同時寫
+        _release.Set();
+        await Ui.Until(() => _finished == 2 && Status(a).LastSuccess is not null);
+        SealedFile.OpenWithPassword(FileKind.Vault, File.ReadAllBytes(Assert.Single(Files(a))), Next);
+    }
+
+    [AvaloniaFact]
+    public async Task 卡住時移除後不再寫入()
+    {
+        var a = _stuck = Folder("a");
+        await Unlocked(a);
+        await Ui.Until(() => _writes == 1);
+        SaveEntry("NP");
+        _s.Remove(a);
+        Assert.Empty(_s.Status);
+        _release.Set();
+        await Ui.Until(() => _finished == 1);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(1, _writes);
+    }
+
+    [AvaloniaFact]
+    public async Task 變更主密碼途中結束程式下次啟動仍會刪舊檔()
+    {
+        var a = Folder("a");
+        await Unlocked(a);
+        await Ui.Until(() => Status(a).LastSuccess is not null);
+        _s.Dispose(); // 結束時來不及清理
+        _f.Time.Advance(TimeSpan.FromMinutes(1));
+        await _f.Vault.ChangePasswordAsync(Password, Next);
+        _f.Vault.Lock();
+        _s = new(_f.Vault, _copies.Write, _f.Dir["home"], _f.Time);
+        await _f.Vault.UnlockAsync(Next);
+        await Ui.Until(() => Status(a).LastSuccess is not null);
+        SealedFile.OpenWithPassword(FileKind.Vault, File.ReadAllBytes(Assert.Single(Files(a))), Next);
     }
 }

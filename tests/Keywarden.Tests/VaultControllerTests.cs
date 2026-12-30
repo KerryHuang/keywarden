@@ -291,4 +291,53 @@ public sealed class VaultControllerTests : IDisposable
         await V.UnlockAsync(Password);
         Assert.Single(V.ReadAudit());
     }
+
+    [Fact]
+    public async Task 變更主密碼前就記下舊金鑰()
+    {
+        await Unlocked();
+        var old = SealedFile.KeyId(_f.Store.ReadSealed())!;
+        string? during = null;
+        V.SettingsChanged += () => during ??= SealedFile.KeyId(_f.Store.ReadSealed());
+        await V.ChangePasswordAsync(Password, Next);
+        Assert.Equal(old, during); // 記錄時檔案還沒換，途中結束也不會漏記
+        Assert.Equal([old], _f.Settings.Current.RetiredKeys);
+        await Assert.ThrowsAsync<VaultRuleException>(() => V.ChangePasswordAsync("wrong password!", Password));
+        await Assert.ThrowsAsync<VaultRuleException>(() => V.ChangePasswordAsync(Next, "short"));
+        Assert.Equal([old], _f.Settings.Current.RetiredKeys);
+    }
+
+    [Fact]
+    public async Task 解鎖途中還原不會把舊內容寫回去()
+    {
+        await Unlocked();
+        V.Save(V.Data!.Upsert(_f.Entry("之後加的")));
+        var backup = _f.Dir["copy.kwv"];
+        File.Copy(V.ListBackups()[0].Path, backup);
+        V.Lock();
+        for (var i = 0; i < 30; i++)
+        {
+            using (var s = _f.Store.Unlock(Password)) s.Save(s.Data.Upsert(_f.Entry($"之後加的{i}")));
+            var unlock = V.UnlockAsync(Password);
+            await Task.Delay(i % 15, TestContext.Current.CancellationToken);
+            await V.RestoreFileAsync(backup);
+            await unlock;
+            Assert.Equal(VaultState.Locked, V.State);
+            using var opened = _f.Store.Unlock(Password);
+            Assert.Equal("資料庫", Assert.Single(opened.Data.Entries).Name);
+        }
+    }
+
+    [Fact]
+    public async Task 等待的工作在上鎖時放開畫面()
+    {
+        await Unlocked();
+        Assert.Equal(1, await V.WhileUnlocked(Task.FromResult(1)));
+        var stuck = new TaskCompletionSource<int>();
+        var waiting = V.WhileUnlocked(stuck.Task);
+        Assert.False(waiting.IsCompleted);
+        V.Lock();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => V.WhileUnlocked(stuck.Task)); // 本來就鎖著
+    }
 }

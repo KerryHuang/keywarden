@@ -23,8 +23,13 @@ if [ -d "$new" ]; then
     fi
   fi
 fi
+if [ $result = 0 ] && ! open "$target" --args "--updated=$version"; then
+  result=1 # 系統不讓新版啟動，換回舊版
+  if mv "$target" "$new"; then
+    if mv "$old" "$target"; then rm -rf "$new"; else mv "$new" "$target"; fi
+  fi
+fi
 if [ $result = 0 ]; then
-  open "$target" --args "--updated=$version"
   rm -rf "$old"
 else
   open "$target" --args --update-failed

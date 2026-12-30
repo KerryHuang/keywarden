@@ -54,7 +54,7 @@ Source: "{#FileList}"; DestName: "files.txt"; Flags: dontcopy
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\old-*"
+Type: filesandordirs; Name: "{app}\old-??????????????"
 
 #ifndef TestBuild
 [Icons]
@@ -71,10 +71,23 @@ Filename: "{app}\Keywarden.exe"; Description: "{cm:Launch}"; Flags: nowait posti
 [Code]
 const
   Running = 'keywarden-running'; // 與 Program.cs 一致
+  Installing = 'keywarden-installing';
+  Unfinished = 'unfinished'; // 與 UpdateInstaller.RemoveOld 一致
 
 var
   AppDir, OldDir: String;
   Installed: Boolean;
+  Busy: THandle;
+
+function CreateMutexW(Attributes: Cardinal; Owner: BOOL; Name: String): THandle; external 'CreateMutexW@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+// 換檔期間不讓 keywarden 啟動；換完要先放開才能重開它
+procedure ReleaseBusy;
+begin
+  if Busy <> 0 then CloseHandle(Busy);
+  Busy := 0;
+end;
 
 // 只搬這個安裝檔會放的檔案，不動資料夾裡的其他東西。執行中的 kw.exe 也能搬，搬走後照常運作。
 function MoveFiles(const Source, Target: String): Boolean;
@@ -95,7 +108,7 @@ procedure RestoreOld;
 begin
   if (OldDir = '') or Installed then exit;
   // 有檔案移不回去時保留 OldDir，不能把唯一的一份刪掉
-  if MoveFiles(OldDir, AppDir) then DelTree(OldDir, True, True, True);
+  if MoveFiles(OldDir, AppDir) then DelTree(OldDir, True, True, True) else Log('還原不完整，舊檔留在 ' + OldDir);
   OldDir := '';
 end;
 
@@ -105,6 +118,8 @@ var
 begin
   Result := '';
   AppDir := ExpandConstant('{app}');
+  // 先持有再檢查，和 Program.cs 相反，兩邊才不會同時通過
+  Busy := CreateMutexW(0, False, Installing);
   // 自動更新時 keywarden 正在結束，等它寫完；使用者自己執行安裝檔時直接請他結束
   if WizardSilent then
     for I := 1 to {#WaitSeconds} * 10 do begin
@@ -113,24 +128,36 @@ begin
     end;
   if CheckForMutexes(Running) then begin
     Result := CustomMessage('StillRunning');
+    ReleaseBusy;
     exit;
   end;
   if not FileExists(AppDir + '\Keywarden.exe') then exit;
   // Inno 安裝失敗時不會還原已覆蓋的檔案，所以先整批移開，失敗再移回來
   ExtractTemporaryFile('files.txt');
   OldDir := AppDir + '\old-' + GetDateTimeString('yyyymmddhhnnss', #0, #0);
-  if not MoveFiles(AppDir, OldDir) then begin
+  // 完成前一直留著這個標記，keywarden 才不會把可能是唯一一份的舊檔清掉
+  if not (ForceDirectories(OldDir) and SaveStringToFile(OldDir + '\' + Unfinished, '', False) and MoveFiles(AppDir, OldDir)) then begin
     RestoreOld;
     Result := CustomMessage('CannotReplace');
   end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Found: TFindRec;
 begin
   if CurStep <> ssPostInstall then exit;
   Installed := True;
+  // 新版已完整，之前沒還原成功的也用不到了
+  if FindFirst(AppDir + '\old-??????????????', Found) then
+    try
+      repeat DeleteFile(AppDir + '\' + Found.Name + '\' + Unfinished); until not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
   // 還在執行的 kw.exe 刪不掉，由 keywarden 下次啟動時清除
   if OldDir <> '' then DelTree(OldDir, True, True, True);
+  ReleaseBusy;
 end;
 
 // [Run] 只在成功時執行；自動更新不論成敗都要重開，所以放這裡。參數與 UpdateService.Describe 一致。
@@ -140,6 +167,7 @@ var
   Outcome: String;
 begin
   RestoreOld;
+  ReleaseBusy;
   if (AppDir = '') or (ExpandConstant('{param:RELAUNCH|0}') <> '1') then exit;
   if Installed then Outcome := '--updated={#Version}' else Outcome := '--update-failed';
   Exec(AppDir + '\Keywarden.exe', Outcome, AppDir, SW_SHOWNORMAL, ewNoWait, Code);

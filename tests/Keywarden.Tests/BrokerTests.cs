@@ -393,4 +393,13 @@ public sealed class BrokerTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
         Assert.True(_broker.TryPause());
     }
+
+    [Fact]
+    public void 決定的文字不含密碼()
+    {
+        var type = typeof(BrokerService).GetNestedType("Decision", System.Reflection.BindingFlags.NonPublic)!;
+        var decision = Activator.CreateInstance(type, UseOutcome.Allowed, UseRequest.For(_f.Entry(), "/t", [], "/w", new Dictionary<string, string>()), "zzsecret")!;
+        Assert.DoesNotContain("zzsecret", decision.ToString());
+        Assert.Contains("Allowed", decision.ToString());
+    }
 }
