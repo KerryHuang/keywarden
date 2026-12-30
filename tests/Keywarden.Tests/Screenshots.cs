@@ -33,9 +33,11 @@ public sealed class Screenshots : IDisposable
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("KEYWARDEN_SCREENSHOTS") is null, "沒有指定輸出目錄");
         var theme = $"{language}-{color}";
-        var settings = new Settings(Theme: color == "dark" ? Core.Theme.Dark : Core.Theme.Light, Language: language == "en" ? Language.English : Language.Chinese);
+        var settings = new Settings(Theme: color == "dark" ? Core.Theme.Dark : Core.Theme.Light, Language: language == "en" ? Language.English : Language.Chinese,
+            BackupFolders: [Directory.CreateDirectory(_a.F.Dir["OneDrive"]).FullName, _a.F.Dir["NAS"]]);
         _a.F.Settings.Save(settings);
         Appearance.Apply(settings);
+        _a.RestartBackups();
         _a.Show();
         Shot(_a.Window, $"{theme}-create");
         _a.Window.CloseForExit();
@@ -69,7 +71,8 @@ public sealed class Screenshots : IDisposable
         Shot(approval, $"{theme}-approval");
         approval.Close();
         v.Tabs.SelectedIndex = 3;
-        _a.Window.Height = 1300;
+        _a.Window.Height = 1700;
+        await Ui.Until(() => v.BackupFailure.IsVisible && _a.Services.Backups.Status.Any(s => s.LastSuccess is not null));
         Shot(_a.Window, $"{theme}-settings");
     }
 }

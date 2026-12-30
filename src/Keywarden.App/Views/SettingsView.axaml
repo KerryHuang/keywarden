@@ -53,12 +53,34 @@
       <Button x:Name="ChangePasswordButton" Content="{l:T '變更主密碼'}" Click="OnChangePassword" />
     </StackPanel>
     <StackPanel x:Name="BackupPanel" Spacing="8">
-      <TextBlock Classes="section" Text="{l:T '從自動備份還原'}" />
+      <TextBlock Classes="section" Text="{l:T '備份'}" />
       <TextBlock Classes="hint" Text="{l:T '每次儲存前會自動備份，保留最近 5 份。'}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
+        <SelectableTextBlock x:Name="DefaultFolderText" MaxWidth="540" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button x:Name="OpenFolderButton" Content="{l:T '開啟資料夾'}" Click="OnOpenFolder" />
+      </StackPanel>
+      <StackPanel x:Name="BackupListPanel" Orientation="Horizontal" Spacing="8">
         <ComboBox x:Name="BackupList" Width="220" />
         <Button x:Name="RestoreButton" Content="{l:T '還原'}" Click="OnRestore" />
       </StackPanel>
+      <Button x:Name="RestoreFileButton" Content="{l:T '從檔案還原…'}" Click="OnRestoreFile" />
+      <TextBlock Text="{l:T '另存備份位置'}" FontWeight="SemiBold" Margin="0,8,0,0" />
+      <TextBlock Classes="hint" Text="{l:T '每次儲存後，把加密的保管檔複製到這些資料夾，各保留最近 5 份。可以選會同步到雲端的資料夾。'}" />
+      <TextBlock Classes="hint" Text="{l:T '拿到檔案的人可以離線猜主密碼。放在公司帳號或共用資料夾時，管理員與共用對象也拿得到。'}" />
+      <ItemsControl x:Name="FolderList">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="views:BackupRow">
+            <DockPanel Margin="0,0,0,8">
+              <Button DockPanel.Dock="Right" Content="{l:T '移除'}" Click="OnRemoveFolder" VerticalAlignment="Center" />
+              <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="{Binding Folder}" TextWrapping="Wrap" />
+                <TextBlock Classes.hint="{Binding !Failed}" Classes.error="{Binding Failed}" Text="{Binding Text}" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button x:Name="AddFolderButton" Content="{l:T '＋ 加入資料夾'}" Click="OnAddFolder" />
     </StackPanel>
   </StackPanel>
 </UserControl>

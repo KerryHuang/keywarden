@@ -3,6 +3,7 @@ using System.Security;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Keywarden.Core;
 using Keywarden.Core.Vault;
@@ -42,6 +43,16 @@ public sealed class EnvironmentRow
     public bool AlwaysAsk { get; set; }
 }
 
+/// <summary>一個另存備份位置與目前狀態。</summary>
+public sealed record BackupRow(string Folder, string Text, bool Failed)
+{
+    public static BackupRow From(BackupStatus s)
+    {
+        var last = s.LastSuccess is { } at ? T("上次備份：{0:yyyy-MM-dd HH:mm:ss}", at.ToLocalTime()) : null;
+        return new(s.Folder, string.Join("\n", new[] { s.Error, last }.OfType<string>().DefaultIfEmpty(T("還沒備份"))), s.Error is not null);
+    }
+}
+
 public sealed partial class SettingsView : UserControl
 {
     readonly Services _services;
@@ -56,6 +67,9 @@ public sealed partial class SettingsView : UserControl
         (_services, _changed) = (services, changed);
         InitializeComponent();
         EnvironmentList.ItemsSource = _environments;
+        // 備份排程活得比畫面久，離開畫面就要取消訂閱
+        AttachedToVisualTree += (_, _) => { services.Backups.Changed += RefreshFolders; RefreshFolders(); };
+        DetachedFromVisualTree += (_, _) => services.Backups.Changed -= RefreshFolders;
         Refresh();
     }
 
@@ -78,9 +92,15 @@ public sealed partial class SettingsView : UserControl
         _backups = Vault.ListBackups();
         BackupList.ItemsSource = _backups.Select(b => b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).ToList();
         BackupList.SelectedIndex = 0;
-        BackupPanel.IsVisible = _backups.Count > 0;
+        BackupListPanel.IsVisible = OpenFolderButton.IsVisible = _backups.Count > 0;
+        DefaultFolderText.Text = Vault.BackupDirectory;
+        RefreshFolders();
         _loading = false;
     }
+
+    void RefreshFolders() => FolderList.ItemsSource = _services.Backups.Status.Select(BackupRow.From).ToList();
+
+    internal void ShowBackups() => Dispatcher.UIThread.Post(() => BackupPanel.BringIntoView(), DispatcherPriority.Background);
 
     async void Run(Func<Task<string?>> action)
     {
@@ -179,4 +199,25 @@ public sealed partial class SettingsView : UserControl
         if (await ConfirmDialog.AskAsync(Owner, Vault, T("還原到 {0:yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。", backup.CreatedAt.ToLocalTime()), T("還原"))) Vault.RestoreBackup(backup);
         return null;
     });
+
+    void OnRestoreFile(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        if (await _services.Files.OpenBackupAsync(Owner) is not { } path || Vault.Data is null) return null;
+        if (await ConfirmDialog.AskAsync(Owner, Vault, T("用「{0}」取代目前的保管檔？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。", path), T("還原"))) await Vault.RestoreFileAsync(path);
+        return null;
+    });
+
+    void OnAddFolder(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        if (await _services.Files.FolderAsync(Owner) is { } folder) await _services.Backups.AddAsync(folder);
+        return null;
+    });
+
+    void OnRemoveFolder(object? sender, RoutedEventArgs e)
+    {
+        var folder = ((BackupRow)((Control)sender!).DataContext!).Folder;
+        Run(() => { _services.Backups.Remove(folder); return Task.FromResult<string?>(null); });
+    }
+
+    async void OnOpenFolder(object? sender, RoutedEventArgs e) => await Owner.Launcher.LaunchDirectoryInfoAsync(new(Vault.BackupDirectory));
 }

@@ -234,7 +234,7 @@ public sealed class VaultStoreTests : IDisposable
         var copy = _dir["copy.kwv"];
         File.WriteAllBytes(copy, _store.ReadSealed());
         var fresh = new VaultStore(_dir["new/computer"], new(8192, 1), _time);
-        fresh.RestoreFile(copy);
+        fresh.Restore(File.ReadAllBytes(copy));
         using var s = fresh.Unlock(Password);
         Assert.Equal("資料庫", Assert.Single(s.Data.Entries).Name);
         Assert.True(File.Exists(copy));
@@ -249,7 +249,7 @@ public sealed class VaultStoreTests : IDisposable
             s.Save(s.Data.Authorize(Keywarden.Core.Broker.UseRequest.For(s.Data.Entries[0], "/bin/tool", [], "/w", new Dictionary<string, string>()), default));
             File.WriteAllBytes(copy, _store.ReadSealed());
         }
-        _store.RestoreFile(copy);
+        _store.Restore(File.ReadAllBytes(copy));
         using (var s = _store.Unlock(Password)) Assert.Empty(s.Data.Authorizations);
     }
 
@@ -260,7 +260,7 @@ public sealed class VaultStoreTests : IDisposable
         var before = _store.ReadSealed();
         var export = Path.Combine(AppContext.BaseDirectory, "Fixtures", "export-win.kwx");
         foreach (var path in new[] { export, _dir.Write("note.txt", "hello"), _dir.Write("empty.kwv", "") })
-            Assert.Throws<SealedFileException>(() => _store.RestoreFile(path));
+            Assert.Throws<SealedFileException>(() => _store.Restore(File.ReadAllBytes(path)));
         Assert.Equal(before, _store.ReadSealed());
         Assert.Empty(Directory.GetFiles(_dir["home"], "vault.damaged-*"));
         Assert.False(File.Exists(_dir["home/restored"]));
@@ -270,7 +270,7 @@ public sealed class VaultStoreTests : IDisposable
     public void 選到目前的保管檔本身也不遺失資料()
     {
         CreateWith("資料庫").Dispose();
-        _store.RestoreFile(_store.FilePath);
+        _store.Restore(File.ReadAllBytes(_store.FilePath));
         Assert.Equal("資料庫", NameAfterUnlock());
     }
 }

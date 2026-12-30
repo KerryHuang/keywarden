@@ -162,4 +162,41 @@ public sealed class UnlockViewTests : IDisposable
         Assert.False(await asked.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
         window.CloseForExit();
     }
+
+    [AvaloniaFact]
+    public async Task 第一次啟動可從檔案還原()
+    {
+        using var other = new VaultFixture();
+        other.CreateFile(other.Entry("另一台"));
+        _a.Files.BackupPath = other.Store.FilePath;
+        var v = Show();
+        v.BackupPanel.IsExpanded = true;
+        await Ui.Until(() => v.RestoreFileButton.IsEffectivelyVisible);
+        Assert.False(v.RestoreButton.IsEffectivelyVisible);
+        Ui.Click(v.RestoreFileButton);
+        await Ui.Until(() => _a.Vault.State == VaultState.Locked);
+        await _a.Vault.UnlockAsync(Password);
+        Assert.Equal("另一台", Assert.Single(_a.Vault.Data!.Entries).Name);
+    }
+
+    [AvaloniaFact]
+    public async Task 解鎖畫面可從檔案還原()
+    {
+        _a.F.CreateFile(_a.F.Entry());
+        var copy = _a.F.Dir["copy.kwv"];
+        File.WriteAllBytes(copy, _a.F.Store.ReadSealed());
+        File.WriteAllText(_a.F.Store.FilePath, "damaged");
+        var v = Show();
+        v.BackupPanel.IsExpanded = true;
+        await Ui.Until(() => v.RestoreFileButton.IsEffectivelyVisible);
+        _a.Files.BackupPath = _a.F.Dir.Write("note.kwv", "hello");
+        Ui.Click(v.RestoreFileButton);
+        await Ui.Until(() => v.ErrorText.IsVisible && v.IsEnabled);
+        Assert.Equal("damaged", File.ReadAllText(_a.F.Store.FilePath));
+        _a.Files.BackupPath = copy;
+        Ui.Click(v.RestoreFileButton);
+        await Ui.Until(() => _a.Window.Content != v);
+        await _a.Vault.UnlockAsync(Password);
+        Assert.Single(_a.Vault.Data!.Entries);
+    }
 }

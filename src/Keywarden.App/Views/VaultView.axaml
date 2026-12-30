@@ -10,6 +10,12 @@
         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{l:T '加入帳密後，請匯出一份加密備份，和主密碼分開放在別的地方。'}" />
       </DockPanel>
     </Border>
+    <Border x:Name="BackupFailure" DockPanel.Dock="Top" Background="{DynamicResource NoticeBrush}" CornerRadius="4" Padding="12,8" Margin="0,0,0,8">
+      <DockPanel>
+        <Button x:Name="BackupFailureButton" DockPanel.Dock="Right" Content="{l:T '查看'}" Click="OnShowBackups" />
+        <TextBlock x:Name="BackupFailureText" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+      </DockPanel>
+    </Border>
     <TabControl x:Name="Tabs">
       <TabItem Header="{l:T '帳密'}">
         <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,8,0,0">

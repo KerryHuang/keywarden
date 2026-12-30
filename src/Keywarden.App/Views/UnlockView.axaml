@@ -12,11 +12,14 @@
       <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False" />
       <Button x:Name="SubmitButton" Classes="accent" IsDefault="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnSubmit" />
       <Button x:Name="UsePasswordButton" Content="{l:T '改用主密碼'}" Click="OnUsePassword" />
-      <Expander x:Name="BackupPanel" Header="{l:T '檔案損壞？從備份還原'}" HorizontalAlignment="Stretch">
+      <Expander x:Name="BackupPanel" HorizontalAlignment="Stretch">
         <StackPanel Spacing="8">
-          <TextBlock Classes="hint" Text="{l:T '會用選擇的備份取代目前的保管檔。目前的檔案會改名保留，不會刪除。'}" />
-          <ComboBox x:Name="BackupList" HorizontalAlignment="Stretch" />
-          <Button x:Name="RestoreButton" Content="{l:T '還原這份備份'}" Click="OnRestore" />
+          <TextBlock x:Name="ReplaceHint" Classes="hint" Text="{l:T '會用選擇的備份取代目前的保管檔。目前的檔案會改名保留，不會刪除。'}" />
+          <StackPanel x:Name="BackupListPanel" Spacing="8">
+            <ComboBox x:Name="BackupList" HorizontalAlignment="Stretch" />
+            <Button x:Name="RestoreButton" Content="{l:T '還原這份備份'}" Click="OnRestore" />
+          </StackPanel>
+          <Button x:Name="RestoreFileButton" Content="{l:T '從檔案還原…'}" Click="OnRestoreFile" />
         </StackPanel>
       </Expander>
       <Button x:Name="CreateNewButton" Content="{l:T '不還原，建立新的保管檔'}" Click="OnCreateNew" />

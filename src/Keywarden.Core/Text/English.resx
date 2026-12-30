@@ -179,7 +179,6 @@
   <data name="變更後會刪除仍可用舊密碼開啟的自動備份。先前匯出的檔案不受影響。" xml:space="preserve"><value>Automatic backups that still open with the old password will be deleted. Files you exported earlier aren’t affected.</value></data>
   <data name="新的主密碼，至少 12 字元" xml:space="preserve"><value>New master password, at least 12 characters</value></data>
   <data name="再輸入一次新的主密碼" xml:space="preserve"><value>Repeat the new master password</value></data>
-  <data name="從自動備份還原" xml:space="preserve"><value>Restore from an automatic backup</value></data>
   <data name="每次儲存前會自動備份，保留最近 5 份。" xml:space="preserve"><value>A backup is made before every save. The latest 5 are kept.</value></data>
   <data name="還原" xml:space="preserve"><value>Restore</value></data>
   <data name="紅" xml:space="preserve"><value>Red</value></data>
@@ -277,5 +276,23 @@
   <data name="已允許 1 小時" xml:space="preserve"><value>Allowed for 1 hour</value></data>
   <data name="已拒絕" xml:space="preserve"><value>Denied</value></data>
   <data name="使用者拒絕" xml:space="preserve"><value>Denied by the user</value></data>
-  <data name="找不到資料夾 {0}" xml:space="preserve"><value>Folder not found: {0}</value></data>
+  <data name="找不到資料夾" xml:space="preserve"><value>folder not found</value></data>
+  <data name="這個資料夾已經在清單裡" xml:space="preserve"><value>This folder is already in the list</value></data>
+  <data name="不能選 keywarden 自己的資料目錄" xml:space="preserve"><value>keywarden’s own data folder can’t be used</value></data>
+  <data name="沒有回應" xml:space="preserve"><value>Not responding</value></data>
+  <data name="keywarden 備份" xml:space="preserve"><value>keywarden backup</value></data>
+  <data name="從檔案還原…" xml:space="preserve"><value>Restore from a file…</value></data>
+  <data name="已有備份？從備份還原" xml:space="preserve"><value>Have a backup? Restore it</value></data>
+  <data name="查看" xml:space="preserve"><value>View</value></data>
+  <data name="無法另存備份到 {0}，會自動重試。" xml:space="preserve"><value>Couldn’t save a backup copy to {0}. keywarden will retry automatically.</value></data>
+  <data name="備份" xml:space="preserve"><value>Backups</value></data>
+  <data name="開啟資料夾" xml:space="preserve"><value>Open folder</value></data>
+  <data name="另存備份位置" xml:space="preserve"><value>Extra backup locations</value></data>
+  <data name="每次儲存後，把加密的保管檔複製到這些資料夾，各保留最近 5 份。可以選會同步到雲端的資料夾。" xml:space="preserve"><value>After every save, the encrypted vault file is copied to these folders, keeping the latest 5 in each. You can choose folders that sync to the cloud.</value></data>
+  <data name="拿到檔案的人可以離線猜主密碼。放在公司帳號或共用資料夾時，管理員與共用對象也拿得到。" xml:space="preserve"><value>Anyone who gets the file can try to guess the master password offline. In a company account or shared folder, that includes administrators and the people you share with.</value></data>
+  <data name="移除" xml:space="preserve"><value>Remove</value></data>
+  <data name="＋ 加入資料夾" xml:space="preserve"><value>+ Add folder</value></data>
+  <data name="上次備份：{0:yyyy-MM-dd HH:mm:ss}" xml:space="preserve"><value>Last backup: {0:yyyy-MM-dd HH:mm:ss}</value></data>
+  <data name="還沒備份" xml:space="preserve"><value>Not backed up yet</value></data>
+  <data name="用「{0}」取代目前的保管檔？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。" xml:space="preserve"><value>Replace the current vault file with “{0}”? The current file is renamed and kept. You’ll need to unlock again and recreate authorizations.</value></data>
 </root>

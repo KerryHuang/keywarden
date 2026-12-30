@@ -45,6 +45,9 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>保管檔的內容或主密碼已變更並寫入檔案。</summary>
+    public event Action? Saved;
+
     /// <summary>剛建立、還沒看過備份提醒。</summary>
     public bool JustCreated { get; set; }
 
@@ -106,11 +109,15 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public async Task<string?> ChangePasswordAsync(string current, string next)
     {
         var session = Session;
-        var warning = await InBackground(s =>
+        var (warning, changedAt) = await InBackground(s =>
         {
             if (!s.VerifyPassword(current)) throw new VaultRuleException(T("目前的主密碼不對"));
-            return s.ChangePassword(next);
+            // 和 ReadSealedAsync 一樣在鎖內取時間，才能分辨讀到的是變更前或變更後
+            return (s.ChangePassword(next), time.GetUtcNow());
         });
+        try { UpdateSettings(Settings with { PasswordChangedAt = changedAt }); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warning ??= T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
+        Saved?.Invoke();
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
         try { await RefreshKeyAsync(session); return Describe(warning); }
         catch (KeyStoreException)
@@ -140,15 +147,29 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public IReadOnlyList<BackupInfo> ListBackups() => store.ListBackups();
 
     /// <summary>還原後一律上鎖，請使用者重新解鎖。</summary>
-    public void RestoreBackup(BackupInfo backup)
+    public void RestoreBackup(BackupInfo backup) => Restore(() => store.RestoreBackup(backup));
+
+    /// <summary>檔案可能在雲端還沒下載，先在背景讀完再還原。</summary>
+    public async Task RestoreFileAsync(string path)
+    {
+        var content = await Task.Run(() => File.ReadAllBytes(path));
+        Restore(() => store.Restore(content));
+    }
+
+    void Restore(Action restore)
     {
         lock (_gate)
         {
-            store.RestoreBackup(backup);
+            restore();
             CloseSession();
         }
         StateChanged?.Invoke();
     }
+
+    public string BackupDirectory => store.BackupDirectory;
+
+    /// <summary>加密的保管檔與讀取時間；在鎖內讀，不會和存檔相撞。</summary>
+    public Task<(byte[] Content, DateTimeOffset ReadAt)> ReadSealedAsync() => Task.Run(() => { lock (_gate) return (store.ReadSealed(), time.GetUtcNow()); });
 
     /// <summary>使用紀錄，舊到新。</summary>
     public IReadOnlyList<AuditRecord> ReadAudit() { lock (_gate) return Session.ReadAudit(); }
@@ -203,6 +224,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     {
         Touch();
         lock (_gate) Session.Save(data);
+        Saved?.Invoke();
     }
 
     public void Lock()

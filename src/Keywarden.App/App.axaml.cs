@@ -37,7 +37,8 @@ public sealed partial class App : Application
         var clipboard = new ClipboardGuard(new SystemClipboard(() => window.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
         var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
-        window = new MainWindow(new(vault, broker, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default)) { Icon = LoadIcon() };
+        var backups = new BackupScheduler(vault, new BackupCopies(Environment.MachineName).Write, paths.Directory, time, a => Dispatcher.UIThread.Post(a));
+        window = new MainWindow(new(vault, broker, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default, backups)) { Icon = LoadIcon() };
         var watcher = new ScreenLockWatcher(() => Dispatcher.UIThread.Post(vault.Lock));
 
         void Open()
@@ -58,6 +59,7 @@ public sealed partial class App : Application
             await server.DisposeAsync();
             window.CloseForExit();
             watcher.Dispose();
+            backups.Dispose();
             vault.Dispose();
             desktop.Shutdown();
         }

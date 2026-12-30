@@ -116,4 +116,55 @@ public sealed class SettingsViewTests : IDisposable
         await Ui.Until(() => _a.Vault.State == VaultState.Locked);
         _a.View<UnlockView>();
     }
+
+    [AvaloniaFact]
+    public async Task 備份失敗時主視窗提醒並可查看()
+    {
+        var folder = _a.F.Dir["offline"];
+        _a.F.Settings.Save(_a.F.Settings.Current with { BackupFolders = [folder], AutoLockMinutes = 240 });
+        _a.RestartBackups();
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        await Ui.Until(() => v.BackupFailure.IsVisible);
+        Assert.Contains(folder, v.BackupFailureText.Text);
+        Ui.Click(v.BackupFailureButton);
+        await Ui.Until(() => v.Settings.AddFolderButton.IsEffectivelyVisible);
+        Assert.Contains("找不到資料夾", Assert.IsType<BackupRow>(Assert.Single(v.Settings.FolderList.Items)).Text);
+        Directory.CreateDirectory(folder);
+        _a.F.Time.Advance(TimeSpan.FromHours(1));
+        await Ui.Until(() => !v.BackupFailure.IsVisible);
+        Assert.Contains("上次備份", Assert.IsType<BackupRow>(Assert.Single(v.Settings.FolderList.Items)).Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 可加入與移除備份位置()
+    {
+        var s = await Open();
+        Assert.Contains(_a.F.Store.BackupDirectory, s.DefaultFolderText.Text);
+        Ui.Click(s.AddFolderButton); // 取消選擇
+        Assert.Empty(s.FolderList.Items);
+        _a.Files.FolderPath = Directory.CreateDirectory(_a.F.Dir["cloud"]).FullName;
+        Ui.Click(s.AddFolderButton);
+        await Ui.Until(() => s.FolderList.Items.OfType<BackupRow>().Any(r => r.Text.Contains("上次備份")));
+        Ui.Click(s.AddFolderButton);
+        await Ui.Until(() => s.StatusText.Text?.Contains("已經在清單裡") == true);
+        Ui.Click(Ui.Button(s.FolderList, "移除"));
+        Assert.Empty(s.FolderList.Items);
+        Assert.Single(Directory.GetFiles(_a.F.Dir["cloud"], "*.kwv", SearchOption.AllDirectories));
+    }
+
+    [AvaloniaFact]
+    public async Task 設定頁可從檔案還原()
+    {
+        var s = await Open();
+        var copy = _a.F.Dir["copy.kwv"];
+        File.WriteAllBytes(copy, _a.F.Store.ReadSealed());
+        _a.Vault.Save(_a.Vault.Data!.Upsert(_a.F.Entry("之後加的")));
+        _a.Files.BackupPath = copy;
+        Ui.Click(s.RestoreFileButton);
+        await Ui.Until(() => _a.Window.OwnedWindows.Count == 1);
+        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).OkButton);
+        await Ui.Until(() => _a.Vault.State == VaultState.Locked);
+        await _a.Vault.UnlockAsync(VaultFixture.Password);
+        Assert.Equal("資料庫", Assert.Single(_a.Vault.Data!.Entries).Name);
+    }
 }

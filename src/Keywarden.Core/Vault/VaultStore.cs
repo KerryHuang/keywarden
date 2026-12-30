@@ -51,12 +51,11 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     public IReadOnlyList<BackupInfo> ListBackups() => BackupName.List(BackupDirectory);
 
     /// <summary>現有的檔案改名保留，不刪除。備份裡的授權可能已撤銷，還原後一律失效。</summary>
-    public void RestoreBackup(BackupInfo backup) => RestoreFile(backup.Path);
+    public void RestoreBackup(BackupInfo backup) => Restore(File.ReadAllBytes(backup.Path));
 
-    /// <summary>從任意位置的備份檔還原；不是保管檔時丟 <see cref="SealedFileException"/>，現有檔案不變。</summary>
-    public void RestoreFile(string path)
+    /// <summary>從備份檔的內容還原；不是保管檔時丟 <see cref="SealedFileException"/>，現有檔案不變。</summary>
+    public void Restore(byte[] content)
     {
-        var content = File.ReadAllBytes(path);
         SealedFile.CheckKind(FileKind.Vault, content);
         Directory.CreateDirectory(directory);
         var temp = FilePath + ".tmp";

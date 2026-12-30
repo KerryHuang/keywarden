@@ -26,6 +26,9 @@ public sealed partial class VaultView : UserControl
         AuthorizationHost.Content = Authorizations = new AuthorizationView(services);
         SettingsHost.Content = Settings = new SettingsView(services, RefreshAll);
         BackupReminder.IsVisible = services.Vault.JustCreated;
+        // 備份排程活得比畫面久，離開畫面就要取消訂閱
+        AttachedToVisualTree += (_, _) => { services.Backups.Changed += ShowBackupFailure; ShowBackupFailure(); };
+        DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔
         AddHandler(PointerPressedEvent, OnRevealPressed, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
@@ -36,6 +39,19 @@ public sealed partial class VaultView : UserControl
 
     VaultData Data => _services.Vault.Data ?? throw new InvalidOperationException(T("已上鎖"));
     Window Owner => (Window)TopLevel.GetTopLevel(this)!;
+
+    void ShowBackupFailure()
+    {
+        var failed = _services.Backups.Status.Where(s => s.Error is not null).Select(s => s.Folder).ToList();
+        BackupFailure.IsVisible = failed.Count > 0;
+        BackupFailureText.Text = T("無法另存備份到 {0}，會自動重試。", string.Join(T("、"), failed));
+    }
+
+    void OnShowBackups(object? sender, RoutedEventArgs e)
+    {
+        Tabs.SelectedIndex = 3;
+        Settings.ShowBackups();
+    }
 
     void RefreshAll()
     {

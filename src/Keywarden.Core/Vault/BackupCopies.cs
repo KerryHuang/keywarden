@@ -33,7 +33,7 @@ public sealed class BackupCopies(string machine)
     public void Write(string folder, byte[] vault, DateTimeOffset readAt, DateTimeOffset? passwordChangedAt)
     {
         // 不自行建立：磁碟沒掛載時會變成寫進本機的同名資料夾
-        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(T("找不到資料夾 {0}", folder));
+        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(T("找不到資料夾"));
         var target = Directory.CreateDirectory(Path.Combine(folder, _name)).FullName;
         var latest = BackupName.List(target).FirstOrDefault();
         if (latest is null || !File.ReadAllBytes(latest.Path).AsSpan().SequenceEqual(vault))

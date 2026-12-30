@@ -48,6 +48,6 @@ public sealed partial class MainWindow : Window
     void Render(int tab)
     {
         foreach (var dialog in OwnedWindows.ToList()) dialog.Close();
-        Content = _services.Vault.State == VaultState.Unlocked ? new VaultView(_services, tab) : new UnlockView(_services.Vault);
+        Content = _services.Vault.State == VaultState.Unlocked ? new VaultView(_services, tab) : new UnlockView(_services);
     }
 }

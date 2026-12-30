@@ -60,10 +60,12 @@ sealed class FakeStartupStore : IStartupStore
 
 sealed class FakeFilePicker : IFilePicker
 {
-    public string? SavePath, OpenPath;
+    public string? SavePath, OpenPath, FolderPath, BackupPath;
     public int SaveCalls;
     public Task<string?> SaveAsync(TopLevel owner, string suggestedName) { SaveCalls++; return Task.FromResult(SavePath); }
     public Task<string?> OpenAsync(TopLevel owner) => Task.FromResult(OpenPath);
+    public Task<string?> FolderAsync(TopLevel owner) => Task.FromResult(FolderPath);
+    public Task<string?> OpenBackupAsync(TopLevel owner) => Task.FromResult(BackupPath);
 }
 
 sealed class MemoryClipboard : IClipboardAccess
@@ -84,15 +86,20 @@ sealed class AppFixture : IDisposable
     public readonly FakeStartupStore Startup = new();
     public readonly FakeApprover Approver = new();
     public readonly Keywarden.App.Broker.BrokerService Broker;
-    public readonly Services Services;
+    public Services Services;
     public MainWindow Window = null!;
     public VaultController Vault => F.Vault;
 
     public AppFixture()
     {
         Broker = new(F.Vault, Approver, F.Time);
-        Services = new(F.Vault, Broker, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1));
+        Services = new(F.Vault, Broker, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1), NewBackups());
     }
+
+    BackupScheduler NewBackups() => new(F.Vault, new BackupCopies("PC1").Write, F.Dir["home"], F.Time);
+
+    /// <summary>讀取改過的備份位置，等同重新啟動程式。</summary>
+    public void RestartBackups() { Services.Backups.Dispose(); Services = Services with { Backups = NewBackups() }; }
 
     public void Show()
     {
@@ -114,6 +121,7 @@ sealed class AppFixture : IDisposable
     public void Dispose()
     {
         Window?.CloseForExit();
+        Services.Backups.Dispose();
         F.Dispose();
     }
 }
