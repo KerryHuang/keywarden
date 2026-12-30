@@ -12,7 +12,8 @@ public sealed partial class EntryEditor : DialogWindow
     readonly IReadOnlyList<string> _environments; // 與選單同順序的原名
 
     /// <param name="environment">新增時預先選好的環境。</param>
-    public EntryEditor(Services services, CredentialEntry? entry, string? environment)
+    /// <param name="category">新增時預先填好的類別。</param>
+    public EntryEditor(Services services, CredentialEntry? entry, string? environment, string? category)
     {
         (_services, _id) = (services, entry?.Id ?? "");
         InitializeComponent();
@@ -23,6 +24,8 @@ public sealed partial class EntryEditor : DialogWindow
         _environments = data.EnvironmentNames;
         EnvironmentInput.ItemsSource = _environments.Select(n => EnvironmentNames.Display(n, _environments)).ToList();
         EnvironmentInput.SelectedIndex = _environments.ToList().IndexOf(entry?.Environment ?? environment ?? "");
+        CategoryInput.ItemsSource = new[] { T("資料庫"), T("作業系統"), T("網站") }.Concat(data.Categories).DistinctBy(EntryKey.Normalize).ToList();
+        CategoryInput.Text = entry?.Category ?? category ?? "";
         if (entry is not null)
             (NameInput.Text, HostInput.Text, AccountInput.Text, PasswordInput.Text, DescriptionInput.Text) = (entry.Name, entry.Host, entry.Account, entry.Password, entry.Description);
         // 按住才顯示：Button 會自己處理滑鼠事件，所以要連已處理的一起收
@@ -50,7 +53,7 @@ public sealed partial class EntryEditor : DialogWindow
         try
         {
             _services.Vault.Save(data.Upsert(new(_id, NameInput.Text ?? "", EnvironmentInput.SelectedIndex is >= 0 and var i ? _environments[i] : "", HostInput.Text ?? "",
-                AccountInput.Text ?? "", PasswordInput.Text ?? "", DescriptionInput.Text ?? "", _services.Time.GetUtcNow())));
+                AccountInput.Text ?? "", PasswordInput.Text ?? "", DescriptionInput.Text ?? "", _services.Time.GetUtcNow()) { Category = CategoryInput.Text ?? "" }));
             Close(true);
         }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { (ErrorText.Text, ErrorText.IsVisible) = (text, true); }

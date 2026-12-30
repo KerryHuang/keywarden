@@ -11,7 +11,8 @@ public sealed partial class VaultView : UserControl
 {
     readonly Services _services;
     EntryRow? _revealed;
-    string? _environment; // 篩選中的環境原名；null 表示全部
+    // 篩選中的環境原名與類別；null 表示全部，類別的空字串表示未分類
+    string? _environment, _category;
 
     internal SettingsView Settings { get; }
     internal AuditView Audit { get; }
@@ -34,8 +35,11 @@ public sealed partial class VaultView : UserControl
         AddHandler(PointerPressedEvent, OnRevealPressed, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
         AddHandler(PointerCaptureLostEvent, (_, _) => HideRevealed(), RoutingStrategies.Bubble | RoutingStrategies.Direct, true);
+        // 視窗太窄時讓出說明欄，內容改看名稱的提示
+        SizeChanged += (_, e) => Layout.Classes.Set("narrow", e.NewSize.Width < 1000);
         RefreshAll();
         Tabs.SelectedIndex = tab;
+        ShowSelection();
     }
 
     VaultData Data => _services.Vault.Data ?? throw new InvalidOperationException(T("已上鎖"));
@@ -57,31 +61,67 @@ public sealed partial class VaultView : UserControl
     void RefreshAll()
     {
         var names = Data.EnvironmentNames;
-        var selected = names.ToList().IndexOf(_environment ?? "") + 1; // 第 0 項是「全部」，找不到也回到它
-        EnvironmentFilter.ItemsSource = names.Select(n => EnvironmentNames.Display(n, names)).Prepend(T("全部")).ToList();
-        EnvironmentFilter.SelectedIndex = selected;
-        _environment = selected == 0 ? null : names[selected - 1];
+        AllCount.Text = Data.Entries.Length.ToString();
+        EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
+        var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Entries.Count(e => e.Category == c))).ToList();
+        // 全部都沒填時不必列出「未分類」
+        if (categories.Count > 0 && Data.Entries.Count(e => e.Category.Length == 0) is > 0 and var none) categories.Add(new("", T("未分類"), none));
+        CategoryNav.ItemsSource = categories;
+        CategoryTitle.IsVisible = categories.Count > 0;
+        // 篩選中的項目可能剛被改名或刪除
+        if (names.All(n => n != _environment)) _environment = null;
+        if (categories.All(c => c.Value != _category)) _category = null;
+        ShowSelection();
         RefreshList();
     }
+
+    void ShowSelection()
+    {
+        var list = Tabs.SelectedIndex == 0;
+        foreach (var i in CategoryNav.Items.Cast<NavItem>()) i.IsSelected = list && i.Value == _category;
+        foreach (var i in EnvironmentNav.Items.Cast<NavItem>()) i.IsSelected = list && i.Value == _environment;
+        AllButton.Classes.Set("selected", list && _category is null && _environment is null);
+        AuditButton.Classes.Set("selected", Tabs.SelectedIndex == 1);
+        AuthorizationButton.Classes.Set("selected", Tabs.SelectedIndex == 2);
+        SettingsButton.Classes.Set("selected", Tabs.SelectedIndex == 3);
+    }
+
+    void OnAll(object? sender, RoutedEventArgs e) => Filter(null, null);
+    void OnCategoryNav(object? sender, RoutedEventArgs e) => Filter(Toggle(sender, _category), _environment);
+    void OnEnvironmentNav(object? sender, RoutedEventArgs e) => Filter(_category, Toggle(sender, _environment));
+
+    /// <summary>再點一次取消；從其他頁點過來時只是回到清單。</summary>
+    string? Toggle(object? sender, string? current) =>
+        ((NavItem)((Control)sender!).DataContext!).Value is var value && value == current && Tabs.SelectedIndex == 0 ? null : value;
+
+    void Filter(string? category, string? environment)
+    {
+        if (_services.Vault.Data is null) return;
+        (_category, _environment) = (category, environment);
+        Tabs.SelectedIndex = 0;
+        ShowSelection();
+        RefreshList();
+    }
+
+    void OnAudit(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
+    void OnAuthorizations(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 2;
+    void OnSettings(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 3;
+
+    // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
+    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) ShowSelection(); }
 
     void RefreshList()
     {
         HideRevealed();
         var order = Data.Environments.Select((e, i) => (e, i)).ToDictionary(x => x.e.Name, x => x);
-        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", _environment)
+        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", _environment, _category)
             .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => order[e.Environment].i).ThenBy(e => e.Host, StringComparer.OrdinalIgnoreCase)
             .Select(e => new EntryRow(e, EnvironmentNames.Display(e.Environment, Data.EnvironmentNames), order[e.Environment].e.Color)).ToList();
         EmptyPanel.IsVisible = Data.Entries.IsEmpty;
         NoMatchText.IsVisible = !Data.Entries.IsEmpty && EntryList.ItemCount == 0;
     }
 
-    void OnFilterChanged(object? sender, RoutedEventArgs e)
-    {
-        // 更換選項時會先送來 -1，等選好再更新
-        if (_services.Vault.Data is not { } data || EnvironmentFilter.SelectedIndex < 0) return;
-        _environment = EnvironmentFilter.SelectedIndex == 0 ? null : data.Environments[EnvironmentFilter.SelectedIndex - 1].Name;
-        RefreshList();
-    }
+    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (_services.Vault.Data is not null) RefreshList(); }
 
     void OnRevealPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -113,7 +153,7 @@ public sealed partial class VaultView : UserControl
 
     async void Edit(CredentialEntry? entry)
     {
-        if (await new EntryEditor(_services, entry, _environment).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
+        if (await new EntryEditor(_services, entry, _environment, _category).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
     }
 
     async void OnDelete(object? sender, RoutedEventArgs e)

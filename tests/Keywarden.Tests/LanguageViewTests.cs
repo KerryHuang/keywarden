@@ -107,9 +107,9 @@ public sealed class LanguageViewTests : IDisposable
     public async Task 中文介面的環境顯示中文()
     {
         var v = await _a.ShowUnlocked(_a.F.Entry("DB", "Dev"));
-        Assert.Equal(["全部", "正式", "測試", "開發"], v.EnvironmentFilter.Items.Cast<string>());
+        Assert.Equal(["正式", "測試", "開發"], Ui.Items(v.EnvironmentNav).Select(i => i.Text));
         Assert.Contains("開發", Texts(v.EntryList));
-        v.EnvironmentFilter.SelectedIndex = 3;
+        Ui.Click(Ui.Nav(v.EnvironmentNav, "開發"));
         Assert.Single(v.EntryList.Items);
         Ui.Click(v.AddButton);
         var editor = Ui.Dialog<EntryEditor>(_a.Window);

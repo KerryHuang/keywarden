@@ -30,7 +30,7 @@ public static class EntryKey
         string.Join('\u001f', Normalize(e.Name), Normalize(e.Environment), Normalize(e.Host), Normalize(e.Account));
 
     // macOS 可能送出 NFD，要與 NFC 視為相同
-    internal static string Normalize(string s) => s.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant();
+    public static string Normalize(string s) => s.Trim().Normalize(NormalizationForm.FormC).ToUpperInvariant();
 }
 
 /// <summary>保管檔的全部內容；不可變，每次修改回傳新的一份。</summary>

@@ -42,9 +42,12 @@ public sealed class Screenshots : IDisposable
         Shot(_a.Window, $"{theme}-create");
         _a.Window.CloseForExit();
         _a.Vault.JustCreated = true;
-        var v = await _a.ShowUnlocked(_a.F.Entry("資料庫", "PRD", "sql-prd-01.example.internal", "app_rw", description: "主系統正式庫，唯讀請改用 app_reader"), _a.F.Entry(account: "app_reader"),
-            _a.F.Entry("NP", "Dev", "https://np.example/login", "tester"), _a.F.Entry("OL", "PRD", "", "svc_ol", ""));
+        var v = await _a.ShowUnlocked(_a.F.Entry("資料庫", "PRD", "sql-prd-01.example.internal", "app_rw", description: "主系統正式庫，唯讀請改用 app_reader") with { Category = "資料庫" }, _a.F.Entry(account: "app_reader") with { Category = "資料庫" },
+            _a.F.Entry("NP", "Dev", "https://np.example/login", "tester") with { Category = "網站" }, _a.F.Entry("OL", "PRD", "", "svc_ol", ""));
         Shot(_a.Window, $"{theme}-list");
+        _a.Window.Width = 860;
+        Shot(_a.Window, $"{theme}-list-narrow");
+        _a.Window.Width = 1160;
         Ui.Click(Ui.Button(v.EntryList, Lang.T("編輯")));
         Shot(Ui.Dialog<EntryEditor>(_a.Window), $"{theme}-editor");
         Ui.Dialog<EntryEditor>(_a.Window).Close();

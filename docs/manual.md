@@ -24,8 +24,11 @@ keywarden 每 6 小時檢查並下載新版，完成後在主視窗上方與系�
 ## 帳密
 
 - 名稱與環境必填。名稱、環境、主機、帳號四項都相同時視為重複，不能再新增。
-- 說明欄會提供給程式與 AI 查詢，不要寫密碼。
-- 按住「顯示」才看得到密碼，放開就遮住。
+- 類別可以不填。可以從選單選，也可以自己輸入；用過的類別會出現在選單和左側，沒有帳密使用時就會消失。只差大小寫的類別視為同一個。
+- 左側選單可以依類別與環境篩選，兩者可以同時選，再點一次就取消。沒填類別的帳密在「未分類」。
+- 類別與說明會提供給程式與 AI 查詢，不要寫密碼。
+- 按住眼睛圖示才看得到密碼，放開就遮住。
+- 視窗較窄時不顯示說明欄，滑鼠移到名稱上可以看到說明。
 - 複製的密碼 30 秒後會從剪貼簿清掉；期間複製了別的內容就不會動它。複製時會要求系統不要記進剪貼簿歷史，但不遵守這項約定的剪貼簿工具仍可能留下紀錄。
 
 ## 外觀與語言
@@ -45,7 +48,7 @@ keywarden 每 6 小時檢查並下載新版，完成後在主視窗上方與系�
 `kw` 和 keywarden 放在同一個資料夾；macOS 在 `Keywarden.app/Contents/MacOS/kw`。keywarden 要先開著，`kw` 不會自動啟動它。以下範例假設該資料夾已加入 PATH；沒有的話，在該資料夾裡執行並寫成 `.\kw`（macOS 是 `./kw`）。
 
 ```
-kw list                                                # 識別碼、名稱/環境、主機、說明
+kw list                                                # 識別碼、名稱/環境、主機、說明、類別
 kw run 資料庫/Staging -- dotnet run --project Report
 kw run k7m2pq --set DB_USER=account --set DB_PASSWORD=password -- python report.py
 ```
@@ -85,7 +88,7 @@ kw run k7m2pq --set DB_USER=account --set DB_PASSWORD=password -- python report.
 claude mcp add --scope user keywarden -- "<keywarden 資料夾>/kw" mcp
 ```
 
-AI 有兩個工具：`list_credentials` 查詢有哪些帳密（不含帳號與密碼），`run_with_credential` 要求執行程式，核准流程與 `kw run` 相同。查到的名稱、主機與說明會送到 AI 服務的雲端。
+AI 有兩個工具：`list_credentials` 查詢有哪些帳密（不含帳號與密碼），`run_with_credential` 要求執行程式，核准流程與 `kw run` 相同。查到的名稱、環境、類別、主機與說明會送到 AI 服務的雲端。
 
 **建議給 AI 用的帳密本身就是唯讀、低權限。** 核准擋得住沒看過的指令，擋不住以下情況：
 
@@ -100,9 +103,9 @@ AI 有兩個工具：`list_credentials` 查詢有哪些帳密（不含帳號與�
 | 加密檔（.kwx） | 備份、搬到另一台電腦。匯出時另設檔案密碼 |
 | CSV | 從試算表匯入，或交給其他工具。**內容是明文**，用完請刪除 |
 
-CSV 要存成 UTF-8，標題列為「名稱,環境,主機,帳號,密碼,說明」或「Name,Environment,Host,Account,Password,Description」，順序不拘，但不能混用。匯出的標題跟著介面語言。Excel 請選「CSV UTF-8（逗號分隔）」。
+CSV 要存成 UTF-8，標題列為「名稱,環境,主機,帳號,密碼,說明,類別」或「Name,Environment,Host,Account,Password,Description,Category」，順序不拘，但不能混用。類別欄可以省略。匯出的標題跟著介面語言。Excel 請選「CSV UTF-8（逗號分隔）」。
 
-匯入會先顯示新增、重複與錯誤的筆數，按「匯入」才寫入。重複的項目預設略過，可逐筆改成覆蓋。檔案中沒見過的環境會自動新增，並設為每次都要核准。
+匯入會先顯示新增、重複與錯誤的筆數，按「匯入」才寫入。重複的項目預設略過，可逐筆改成覆蓋；檔案沒有填類別時，覆蓋會保留原本的類別。檔案中沒見過的環境會自動新增，並設為每次都要核准。
 
 兩台電腦之間不會自動同步。
 

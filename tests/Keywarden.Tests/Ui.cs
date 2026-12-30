@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -47,7 +48,14 @@ static class Ui
     }
 
     public static Button Button(Visual root, string content) =>
-        root.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == content && b.IsEffectivelyVisible);
+        root.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string == content || AutomationProperties.GetName(b) == content) && b.IsEffectivelyVisible);
+
+    public static List<NavItem> Items(ItemsControl nav) => [.. nav.Items.Cast<NavItem>()];
+    public static Button Nav(ItemsControl nav, string text)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return nav.GetVisualDescendants().OfType<Button>().Single(b => ((NavItem)b.DataContext!).Text == text);
+    }
 }
 
 sealed class FakeStartupStore : IStartupStore

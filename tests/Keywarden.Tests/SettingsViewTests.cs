@@ -90,7 +90,7 @@ public sealed class SettingsViewTests : IDisposable
         Assert.Equal(["PRD", "STG", "Dev", "UAT"], _a.Vault.Data!.Environments.Select(e => e.Name));
         var view = _a.View<VaultView>();
         Assert.Equal("STG", Assert.IsType<EntryRow>(view.EntryList.Items[0]).Entry.Environment);
-        Assert.Equal(["全部", "正式", "STG", "開發", "UAT"], view.EnvironmentFilter.Items.Cast<string>());
+        Assert.Equal(["正式", "STG", "開發", "UAT"], Ui.Items(view.EnvironmentNav).Select(i => i.Text));
     }
 
     [AvaloniaFact]

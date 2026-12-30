@@ -12,7 +12,11 @@ public sealed class EntryRow(CredentialEntry entry, string environment, string c
     public CredentialEntry Entry => entry;
     /// <summary>環境的顯示名稱。</summary>
     public string EnvironmentText => environment;
-    public IBrush EnvironmentBrush { get; } = Color.TryParse(color, out var c) ? new SolidColorBrush(c) : Brushes.Gray;
+    public IBrush EnvironmentBrush { get; } = Brush(color);
+    internal static IBrush Brush(string color) => Color.TryParse(color, out var c) ? new SolidColorBrush(c) : Brushes.Gray;
+    public bool HasCategory => entry.Category.Length > 0;
+    /// <summary>名稱可能被截斷，視窗窄時說明欄也會隱藏。</summary>
+    public string NameTip => string.Join("\n", new[] { entry.Name, entry.Category, entry.Description }.Where(t => t.Length > 0));
     public bool HasHost => entry.Host.Length > 0;
     public bool HasAccount => entry.Account.Length > 0;
     public bool HasPassword => entry.Password.Length > 0;
