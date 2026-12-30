@@ -9,11 +9,12 @@
       <TextBlock Grid.Row="2" Text="{l:T '類別'}" VerticalAlignment="Center" />
       <ComboBox x:Name="CategoryInput" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True" PlaceholderText="{l:T '可以選，也可以自己輸入'}" />
       <TextBlock Grid.Row="3" Text="{l:T '主機'}" VerticalAlignment="Center" />
-      <TextBox x:Name="HostInput" Grid.Row="3" Grid.Column="1" PlaceholderText="{l:T '主機名稱或網址'}" />
+      <ComboBox x:Name="HostInput" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" IsEditable="True" PlaceholderText="{l:T '主機名稱或網址'}" />
       <TextBlock Grid.Row="4" Text="{l:T '帳號'}" VerticalAlignment="Center" />
       <TextBox x:Name="AccountInput" Grid.Row="4" Grid.Column="1" />
-      <TextBlock Grid.Row="5" Text="{l:T '密碼'}" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="5" Text="{l:T '密碼'}" Margin="0,8,0,0" />
       <DockPanel Grid.Row="5" Grid.Column="1">
+        <Button x:Name="GenerateButton" DockPanel.Dock="Bottom" Content="{l:T '產生高強度密碼'}" HorizontalAlignment="Right" Margin="0,8,0,0" Click="OnGenerate" />
         <Button x:Name="RevealButton" DockPanel.Dock="Right" Content="{l:T '顯示'}" Margin="8,0,0,0" Focusable="False" ToolTip.Tip="{l:T '按住顯示密碼'}" />
         <TextBox x:Name="PasswordInput" PasswordChar="●" CopyingToClipboard="OnCopyPassword" CuttingToClipboard="OnCutPassword" />
       </DockPanel>

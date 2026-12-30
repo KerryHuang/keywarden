@@ -195,16 +195,17 @@ public sealed class VaultSession : IDisposable
 
     /// <summary>連資料金鑰一起換，並刪除仍可用舊密碼開啟的備份。</summary>
     /// <returns>密碼已變更，但有後續工作沒完成時的說明；null 表示全部完成。</returns>
-    public string? ChangePassword(string newPassword)
+    /// <param name="data">一併換成這份內容；null 表示不變。</param>
+    public string? ChangePassword(string newPassword, VaultData? data = null)
     {
         Check();
         PasswordRule.Check(newPassword);
         var key = RandomNumberGenerator.GetBytes(SealedFile.KeySize);
         var slot = _store.NewSlot(newPassword, key);
         var audit = _store.ReadAudit(_key);
-        _store.Write(_data, key, slot);
+        _store.Write(data ?? _data, key, slot);
         CryptographicOperations.ZeroMemory(_key);
-        (_key, _slot) = (key, slot);
+        (_key, _slot, _data) = (key, slot, data ?? _data);
         var warnings = new List<string>();
         if (!_store.TryDeleteBackups(0)) warnings.Add(T("部分舊備份無法刪除，仍可用舊密碼開啟"));
         try { if (audit.Count > 0) _store.WriteAudit(audit, _key, _slot); }

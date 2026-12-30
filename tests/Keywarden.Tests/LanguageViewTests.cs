@@ -63,7 +63,7 @@ public sealed class LanguageViewTests : IDisposable
         Assert.Equal((int)Language.English, v.Settings.LanguageInput.SelectedIndex);
         Assert.Equal(Language.English, new SettingsStore(_a.F.Dir["home/settings.json"]).Current.Language);
         await Ui.Until(() => Texts(_a.Window).Contains("Settings"));
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             v.Tabs.SelectedIndex = i;
             Dispatcher.UIThread.RunJobs();

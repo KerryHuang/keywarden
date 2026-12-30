@@ -48,6 +48,9 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     /// <summary>保管檔的內容或主密碼已變更並寫入檔案。</summary>
     public event Action? Saved;
 
+    /// <summary>已還原成備份的內容。</summary>
+    public event Action? Restored;
+
     /// <summary>剛建立、還沒看過備份提醒。</summary>
     public bool JustCreated { get; set; }
 
@@ -115,7 +118,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         string? unrecorded = null;
         try { UpdateSettings(Settings with { RetiredKeys = [.. Settings.RetiredKeys.Append(retired).Distinct()] }); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unrecorded = T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
-        var warning = await InBackground(s => s.ChangePassword(next)) ?? unrecorded;
+        var warning = await InBackground(s => s.ChangePassword(next, s.Data.PurgeExpired(time.GetUtcNow()))) ?? unrecorded;
         Saved?.Invoke();
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
         try { await RefreshKeyAsync(session); return Describe(warning); }
@@ -163,6 +166,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
             _lockRequests++; // 還在等金鑰推導的解鎖拿到的是還原前的內容，要作廢
             CloseSession();
         }
+        Restored?.Invoke();
         StateChanged?.Invoke();
     }
 
@@ -220,10 +224,22 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 不能擋住解鎖；沒寫成的留到下次 */ }
     }
 
+    void PurgeExpired(VaultSession session)
+    {
+        lock (_gate)
+            try
+            {
+                if (_session != session) return; // 等鎖的期間可能已還原備份而上鎖
+                var data = session.Data.PurgeExpired(time.GetUtcNow());
+                if (!ReferenceEquals(data, session.Data)) session.Save(data);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 不能擋住解鎖；畫面不顯示過期的，下次再清 */ }
+    }
+
     public void Save(VaultData data)
     {
         Touch();
-        lock (_gate) Session.Save(data);
+        lock (_gate) Session.Save(data.PurgeExpired(time.GetUtcNow()));
         Saved?.Invoke();
     }
 
@@ -263,6 +279,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }
         _session = session;
         WritePendingAudit(session);
+        PurgeExpired(session);
         _idle = time.CreateTimer(_ => (post ?? (a => a()))(Lock), null, TimeSpan.FromMinutes(Settings.AutoLockMinutes), Timeout.InfiniteTimeSpan);
         StateChanged?.Invoke();
     }

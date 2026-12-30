@@ -239,8 +239,6 @@
   <data name="已複製帳號" xml:space="preserve"><value>Account copied</value></data>
   <data name="已複製密碼，30 秒後清空剪貼簿" xml:space="preserve"><value>Password copied. The clipboard will be cleared in 30 seconds</value></data>
   <data name="已儲存" xml:space="preserve"><value>Saved</value></data>
-  <data name="刪除「{0}」？" xml:space="preserve"><value>Delete “{0}”?</value></data>
-  <data name="已刪除" xml:space="preserve"><value>Deleted</value></data>
   <data name="keywarden 沒有執行，請先開啟" xml:space="preserve"><value>keywarden is not running. Start it first</value></data>
   <data name="keywarden 由其他使用者或不同權限執行，無法連線" xml:space="preserve"><value>keywarden is running as another user or with different privileges, so kw can’t connect</value></data>
   <data name="{0}，kw 與 keywarden 的版本可能不同" xml:space="preserve"><value>{0}; kw and keywarden may be different versions</value></data>
@@ -321,4 +319,16 @@
   <data name="網站" xml:space="preserve"><value>Website</value></data>
   <data name="可以選，也可以自己輸入" xml:space="preserve"><value>Choose one or type your own</value></data>
   <data name="CSV 的欄位標題混用了兩種語言：{0}" xml:space="preserve"><value>The CSV mixes column headers from two languages: {0}</value></data>
+  <data name="最近刪除" xml:space="preserve"><value>Recently deleted</value></data>
+  <data name="刪除的帳密保留 30 天，過期後永久刪除。這段期間程式與 AI 都不能使用；要看密碼請先復原。" xml:space="preserve"><value>Deleted credentials are kept for 30 days, then deleted permanently. Programs and AI can’t use them in the meantime. Restore one to see its password.</value></data>
+  <data name="剩餘" xml:space="preserve"><value>Left</value></data>
+  <data name="復原" xml:space="preserve"><value>Restore</value></data>
+  <data name="永久刪除" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="沒有最近刪除的帳密" xml:space="preserve"><value>Nothing deleted recently</value></data>
+  <data name="{0} 天" xml:space="preserve"><value>{0} d</value></data>
+  <data name="已復原" xml:space="preserve"><value>Restored</value></data>
+  <data name="永久刪除「{0}」？之後無法復原。" xml:space="preserve"><value>Permanently delete “{0}”? This can’t be undone.</value></data>
+  <data name="已永久刪除" xml:space="preserve"><value>Permanently deleted</value></data>
+  <data name="已移到最近刪除" xml:space="preserve"><value>Moved to Recently deleted</value></data>
+  <data name="產生高強度密碼" xml:space="preserve"><value>Generate strong password</value></data>
 </root>

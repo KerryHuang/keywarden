@@ -23,21 +23,56 @@ public sealed record Grant(UseRequest Request, DateTimeOffset Until);
 /// 處理 kw 送來的要求：找帳密、比對授權、詢問使用者、啟動程式、留下紀錄。
 /// 任何一步不成立都不啟動程式；回應中不會有帳號與密碼。
 /// </summary>
-public sealed class BrokerService(VaultController vault, IApprover approver, TimeProvider time)
+public sealed class BrokerService
 {
     static readonly TimeSpan GrantTime = TimeSpan.FromHours(1);
     readonly Dictionary<string, Grant> _grants = [];
+    readonly List<Pending> _pending = [];
     readonly SemaphoreSlim _asking = new(1);
+    readonly VaultController _vault;
+    readonly IApprover _approver;
+    readonly TimeProvider _time;
     int _active;
     bool _paused;
 
     sealed class Refused(BrokerError error, string message) : Exception(message) { public BrokerError Error => error; }
 
+    public BrokerService(VaultController vault, IApprover approver, TimeProvider time)
+    {
+        (_vault, _approver, _time) = (vault, approver, time);
+        vault.Saved += OnSaved;
+        vault.Restored += OnRestored;
+    }
+
     /// <summary>尚未到期的「允許 1 小時」。只存在記憶體，程式結束即失效。</summary>
-    public IReadOnlyList<Grant> Grants => [.. _grants.Values.Where(g => g.Until > time.GetUtcNow()).OrderBy(g => g.Until)];
+    public IReadOnlyList<Grant> Grants => [.. _grants.Values.Where(g => g.Until > _time.GetUtcNow()).OrderBy(g => g.Until)];
 
     public void RevokeAllGrants() => _grants.Clear();
     public void RevokeGrant(Grant grant) => _grants.Remove(grant.Request.Key);
+
+    /// <summary>處理中的要求，記下途中被刪除的帳密。復原後識別碼與內容都不變，只比對內容會讓舊核准繼續有效。</summary>
+    sealed class Pending
+    {
+        public HashSet<string> Deleted { get; } = [];
+        public bool Restored { get; set; }
+        public void Reset() { Deleted.Clear(); Restored = false; }
+        public void Check(UseRequest request) { if (Restored || Deleted.Contains(request.EntryId)) throw new Refused(BrokerError.Invalid, T("帳密在詢問期間已變更，沒有執行")); }
+    }
+
+    void OnSaved()
+    {
+        if (_vault.Data is not { } data) return;
+        var deleted = data.Deleted.Select(d => d.Entry.Id).ToHashSet();
+        foreach (var key in _grants.Where(g => deleted.Contains(g.Value.Request.EntryId)).Select(g => g.Key).ToList()) _grants.Remove(key);
+        foreach (var p in _pending) p.Deleted.UnionWith(deleted);
+    }
+
+    /// <summary>還原備份後，先前的核准與限時允許都不算數。</summary>
+    void OnRestored()
+    {
+        _grants.Clear();
+        foreach (var p in _pending) p.Restored = true;
+    }
 
     /// <summary>更新前停止接受要求；還有要求在等待核准或執行中時不暫停並回傳 false。</summary>
     public bool TryPause()
@@ -77,7 +112,7 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
 
     async Task<ServerMessage> ListAsync(ListCredentials list)
     {
-        var data = await vault.ReadAsync() ?? throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，請先解鎖"));
+        var data = await _vault.ReadAsync() ?? throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，請先解鎖"));
         if (list.Environment is { } wanted && !data.Environments.Any(e => Same(e.Name, wanted)))
             throw new Refused(BrokerError.NotFound, T("沒有「{0}」這個環境，可用的有：{1}", wanted, string.Join(T("、"), data.EnvironmentNames)));
         return new CredentialList([.. data.Entries.Where(e => list.Environment is null || Same(e.Environment, list.Environment))
@@ -93,14 +128,22 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
 
     async Task<int> RunAsync(RunCommand command, Func<ServerMessage, Task> send, CancellationToken cancel)
     {
+        var pending = new Pending();
+        _pending.Add(pending);
+        try { return await RunAsync(command, pending, send, cancel); }
+        finally { _pending.Remove(pending); }
+    }
+
+    async Task<int> RunAsync(RunCommand command, Pending pending, Func<ServerMessage, Task> send, CancellationToken cancel)
+    {
         var source = command.Source.Length > 100 ? command.Source[..100] : command.Source;
         await ReadOrUnlockAsync(source, cancel);
         // 解析路徑可能碰到很慢的網路磁碟，不能卡住畫面；做完才讀取要用來判斷的資料
         var executable = await Task.Run(() => CommandRunner.Resolve(command.Executable, command.WorkingDirectory, command.CallerEnvironment), cancel);
-        var (outcome, request, password) = await DecideAsync(source, command, executable, cancel);
+        var (outcome, request, password) = await DecideAsync(source, command, executable, pending, cancel);
         cancel.ThrowIfCancellationRequested();
 
-        var record = new AuditRecord(time.GetUtcNow(), source, request, outcome, null);
+        var record = new AuditRecord(_time.GetUtcNow(), source, request, outcome, null);
         var recorded = await TryAuditAsync(s => s.AppendAudit(record));
         if (outcome == UseOutcome.Denied) throw new Refused(BrokerError.Denied, T("使用者拒絕了這個要求"));
         if (outcome == UseOutcome.TimedOut) throw new Refused(BrokerError.TimedOut, T("沒有人回應核准，已視為拒絕"));
@@ -108,27 +151,30 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
 
         try
         {
+            pending.Check(request); // 寫紀錄的期間也可能刪除。通過之後就視為已啟動，刪除收不回來
             var code = await Task.Run(() => CommandRunner.RunAsync(request, password, command.CallerEnvironment, (error, bytes) => send(new Output(error, bytes)), cancel), cancel);
             await TryAuditAsync(s => s.UpdateAudit(record, record with { ExitCode = code }));
             return code;
         }
-        catch (CommandException)
+        catch (Exception e) when (e is CommandException or Refused)
         {
             await TryAuditAsync(s => s.UpdateAudit(record, record with { Outcome = UseOutcome.Failed }));
             throw;
         }
     }
 
-    async Task<Decision> DecideAsync(string source, RunCommand command, string executable, CancellationToken cancel)
+    async Task<Decision> DecideAsync(string source, RunCommand command, string executable, Pending pending, CancellationToken cancel)
     {
         while (true)
         {
+            pending.Reset();
             var (data, request, password) = await LoadAsync();
             if (IsGranted(data, request)) return new(UseOutcome.UsedAuthorization, request, password);
             await _asking.WaitAsync(cancel);
             try
             {
                 // 排隊期間可能已上鎖、剛允許過相同要求，或帳密與環境設定改變，所以重讀
+                pending.Reset();
                 (data, request, password) = await LoadAsync();
                 if (IsGranted(data, request)) return new(UseOutcome.UsedAuthorization, request, password);
                 if (await AskUntilLockedAsync(new(source, request, data.CanAuthorize(request), data.EnvironmentNames), cancel) is not { } answer) continue;
@@ -136,9 +182,10 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
                 if (answer == ApprovalAnswer.TimedOut) return new(UseOutcome.TimedOut, request, "");
 
                 var (after, now, latest) = await LoadAsync();
+                pending.Check(request);
                 if (now.Key != request.Key) throw new Refused(BrokerError.Invalid, T("帳密在詢問期間已變更，沒有執行"));
                 if (answer != ApprovalAnswer.Hour || !after.CanAuthorize(request)) return new(UseOutcome.Allowed, request, latest);
-                _grants[request.Key] = new(request, time.GetUtcNow() + GrantTime);
+                _grants[request.Key] = new(request, _time.GetUtcNow() + GrantTime);
                 return new(UseOutcome.AllowedForHour, request, latest);
             }
             finally { _asking.Release(); }
@@ -159,20 +206,20 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     {
         using var locked = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         void OnLock() => locked.Cancel();
-        vault.LockRequested += OnLock;
+        _vault.LockRequested += OnLock;
         try
         {
-            var answer = await approver.AskAsync(request, locked.Token);
+            var answer = await _approver.AskAsync(request, locked.Token);
             return locked.IsCancellationRequested && !cancel.IsCancellationRequested ? null : answer;
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
-        finally { vault.LockRequested -= OnLock; }
+        finally { _vault.LockRequested -= OnLock; }
     }
 
     async Task<VaultData> ReadOrUnlockAsync(string source, CancellationToken cancel)
     {
-        if (await vault.ReadAsync() is { } data) return data;
-        if (vault.State == VaultState.Locked && await approver.RequestUnlockAsync(source, cancel) && await vault.ReadAsync() is { } unlocked) return unlocked;
+        if (await _vault.ReadAsync() is { } data) return data;
+        if (_vault.State == VaultState.Locked && await _approver.RequestUnlockAsync(source, cancel) && await _vault.ReadAsync() is { } unlocked) return unlocked;
         throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，沒有執行"));
     }
 
@@ -189,13 +236,13 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     }
 
     bool IsGranted(VaultData data, UseRequest request) => data.IsAuthorized(request)
-        || (data.CanAuthorize(request) && _grants.TryGetValue(request.Key, out var grant) && grant.Until > time.GetUtcNow());
+        || (data.CanAuthorize(request) && _grants.TryGetValue(request.Key, out var grant) && grant.Until > _time.GetUtcNow());
 
     /// <returns>是否已經寫入。</returns>
     async Task<bool> TryAuditAsync(Action<VaultSession> write)
     {
         bool written;
-        try { written = await vault.AuditAsync(write); }
+        try { written = await _vault.AuditAsync(write); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Changed?.Invoke();
         return written;

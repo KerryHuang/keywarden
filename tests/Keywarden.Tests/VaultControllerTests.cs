@@ -340,4 +340,49 @@ public sealed class VaultControllerTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => V.WhileUnlocked(stuck.Task)); // 本來就鎖著
     }
+
+    [Fact]
+    public async Task 過期的最近刪除在解鎖與存檔時清除()
+    {
+        await Unlocked();
+        V.Save(V.Data!.Delete(V.Data.Entries[0].Id, _f.Time.GetUtcNow()));
+        V.Lock();
+        _f.Time.Advance(TimeSpan.FromDays(29));
+        await V.UnlockAsync(Password);
+        Assert.Single(V.Data!.Deleted);
+        V.UpdateSettings(V.Settings with { AutoLockMinutes = 240 });
+        V.Lock();
+        _f.Time.Advance(TimeSpan.FromDays(1));
+        await V.UnlockAsync(Password);
+        Assert.Empty(V.Data!.Deleted);
+        using (var file = _f.Store.Unlock(Password)) Assert.Empty(file.Data.Deleted); // 檔案裡也清掉
+        V.Save(V.Data with { Deleted = [new(_f.Entry() with { Id = "old222" }, _f.Time.GetUtcNow() - DeletedEntry.Keep)] });
+        Assert.Empty(V.Data!.Deleted);
+    }
+
+    [Fact]
+    public async Task 清除過期項目存不了檔仍能解鎖()
+    {
+        await Unlocked();
+        V.Save(V.Data!.Delete(V.Data.Entries[0].Id, _f.Time.GetUtcNow()));
+        V.Lock();
+        _f.Time.Advance(TimeSpan.FromDays(31));
+        var path = Directory.GetFiles(_f.Dir["home"], "*.kwv").Single();
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "以 Windows 的檔案鎖定模擬");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) await V.UnlockAsync(Password);
+        Assert.Equal(VaultState.Unlocked, V.State);
+        Assert.Single(V.Data!.Deleted);
+    }
+
+    [Fact]
+    public async Task 變更主密碼時清除過期的最近刪除()
+    {
+        await Unlocked();
+        V.UpdateSettings(V.Settings with { AutoLockMinutes = 240 });
+        V.Save(V.Data!.Delete(V.Data.Entries[0].Id, _f.Time.GetUtcNow() - DeletedEntry.Keep + TimeSpan.FromMinutes(1)));
+        Assert.Single(V.Data!.Deleted);
+        _f.Time.Advance(TimeSpan.FromMinutes(1));
+        await V.ChangePasswordAsync(Password, "another password 1");
+        Assert.Empty(V.Data!.Deleted);
+    }
 }
