@@ -192,7 +192,7 @@ public sealed partial class VaultView : UserControl
     {
         var entry = Entry(sender);
         if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _discarded) return;
-        try { _services.Vault.Save(Data.Remove(entry.Id)); Changed(T("已刪除")); }
+        try { _services.Vault.Save(Data.Delete(entry.Id, _services.Time.GetUtcNow())); Changed(T("已刪除")); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
     }
 

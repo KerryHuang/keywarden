@@ -39,6 +39,12 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     public void RevokeAllGrants() => _grants.Clear();
     public void RevokeGrant(Grant grant) => _grants.Remove(grant.Request.Key);
 
+    /// <summary>帳密刪除時撤銷它的限時允許。識別碼在復原後不變，留著就會重新生效。</summary>
+    public void RevokeGrants(string entryId)
+    {
+        foreach (var key in _grants.Where(g => g.Value.Request.EntryId == entryId).Select(g => g.Key).ToList()) _grants.Remove(key);
+    }
+
     /// <summary>更新前停止接受要求；還有要求在等待核准或執行中時不暫停並回傳 false。</summary>
     public bool TryPause()
     {

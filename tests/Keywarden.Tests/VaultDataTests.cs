@@ -87,7 +87,7 @@ public sealed class VaultDataTests
     public void 刪除只移除指定的帳密()
     {
         var data = With(Entry(), Entry(name: "NP"));
-        Assert.Equal("NP", Assert.Single(data.Remove(data.Entries[0].Id).Entries).Name);
+        Assert.Equal("NP", Assert.Single(data.Delete(data.Entries[0].Id, Now).Entries).Name);
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class VaultDataTests
     {
         var data = With(In("網站"), In("", "NP"), In("  ", "OL"));
         Assert.Equal(["網站"], data.Categories);
-        Assert.Empty(data.Remove(data.Entries[0].Id).Categories);
+        Assert.Empty(data.Delete(data.Entries[0].Id, Now).Categories);
         var blank = data with { Entries = [data.Entries[0] with { Category = " " }] }; // 檔案裡已經是空白字元
         Assert.Empty(blank.Categories);
         Assert.Single(blank.Search("", null, ""));
@@ -169,5 +169,81 @@ public sealed class VaultDataTests
         Assert.Equal(("資料庫", "Dev"), data.Search("資料庫", "Dev", "sql").Select(e => (e.Name, e.Environment)).Single());
         Assert.Equal("OL", Assert.Single(data.Search("", null, "")).Name);
         Assert.Equal(3, data.Search("sql", null).Count());
+    }
+
+    static VaultData Deleted(params CredentialEntry[] entries) { var d = With(entries); return d.Delete(d.Entries[0].Id, Now); }
+
+    [Fact]
+    public void 刪除後查不到且可原樣復原()
+    {
+        var data = With(Entry() with { Category = "SQL" });
+        var deleted = VaultData.FromJson(data.Delete(data.Entries[0].Id, Now).ToJson());
+        Assert.Empty(deleted.Search("", null));
+        Assert.Empty(deleted.Categories);
+        Assert.Empty(deleted.HostsFor("資料庫", null).Hosts);
+        var restored = deleted.Restore(data.Entries[0].Id, Now.AddDays(29));
+        Assert.Equal(data.Entries[0], Assert.Single(restored.Entries));
+        Assert.Empty(restored.Deleted);
+    }
+
+    [Fact]
+    public void 滿30天後清除且不能復原()
+    {
+        var data = Deleted(Entry());
+        var id = data.Deleted[0].Entry.Id;
+        var before = Now.AddDays(30).AddSeconds(-1);
+        Assert.Same(data, data.PurgeExpired(before));
+        Assert.Single(data.Restore(id, before).Entries);
+        Assert.Empty(data.PurgeExpired(Now.AddDays(30)).Deleted);
+        Assert.Throws<VaultRuleException>(() => data.Restore(id, Now.AddDays(30)));
+        Assert.Throws<VaultRuleException>(() => data.Purge(id).Restore(id, Now));
+    }
+
+    [Fact]
+    public void 已有相同帳密時不能復原()
+    {
+        var data = Deleted(Entry()).Upsert(Entry(password: "new"));
+        Assert.Throws<VaultRuleException>(() => data.Restore(data.Deleted[0].Entry.Id, Now));
+        Assert.Single(data.Deleted);
+    }
+
+    [Fact]
+    public void 環境改名或刪除後仍能復原()
+    {
+        var data = Deleted(Entry());
+        var id = data.Deleted[0].Entry.Id;
+        Assert.Equal("STG", data.UpsertEnvironment("Staging", new("STG", "#000000", false)).Restore(id, Now).Entries[0].Environment);
+        var gone = VaultData.FromJson(data.RemoveEnvironment("Staging").ToJson()).Restore(id, Now);
+        Assert.Equal(("Staging", true), (gone.Entries[0].Environment, gone.FindEnvironment("Staging")!.AlwaysAsk));
+    }
+
+    [Fact]
+    public void 舊保管檔沒有最近刪除欄位仍可開啟()
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(With(Entry()).ToJson())!.AsObject();
+        Assert.True(json.Remove("Deleted"));
+        Assert.Empty(VaultData.FromJson(Encoding.UTF8.GetBytes(json.ToJsonString())).Deleted);
+    }
+
+    [Fact]
+    public void 主機只有一個就帶入否則看環境()
+    {
+        var one = With(Entry("DB", "PRD", "a"), Entry("DB", "Dev", "A", "other"), Entry("DB", "Staging", ""));
+        Assert.Equal("a", one.HostsFor(" db ", null).Pick);
+        Assert.Equal("a", one.HostsFor("db", "Staging").Pick);
+        var two = one.Upsert(Entry("DB", "Staging", "b"));
+        Assert.Equal((null, "b", null), (two.HostsFor("DB", null).Pick, two.HostsFor("DB", "Staging").Pick, two.HostsFor("D", null).Pick));
+        Assert.Equal(["a", "b"], two.HostsFor("DB", null).Hosts);
+        var many = two.Upsert(Entry("DB", "Staging", "c"));
+        Assert.Null(many.HostsFor("DB", "Staging").Pick);
+        Assert.Empty(many.HostsFor("", null).Hosts);
+    }
+
+    [Fact]
+    public void 產生的密碼符合規則且不重複()
+    {
+        var all = Enumerable.Range(0, 2000).Select(_ => PasswordGenerator.Create()).ToList();
+        Assert.Equal(2000, all.Distinct().Count());
+        Assert.All(all, p => Assert.Matches(@"^(?=.*[A-Z])(?=.*[a-z])(?=.*[2-9])(?=.*[-_.])(?!.*[0O1lI])[A-Za-z0-9][-A-Za-z0-9_.]{18}[A-Za-z0-9]$", p));
     }
 }

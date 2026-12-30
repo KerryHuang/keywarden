@@ -403,4 +403,31 @@ public sealed class BrokerTests : IDisposable
         Assert.DoesNotContain("zzsecret", decision.ToString());
         Assert.Contains("Allowed", decision.ToString());
     }
+
+    [Fact]
+    public async Task 刪除的帳密不能使用且復原後要重新核准()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Hour;
+        await Send(Command());
+        var entry = V.Data!.Entries.Single(e => e.Id == _approver.Asked[0].Use.EntryId);
+        V.Save(V.Data.Delete(entry.Id, _f.Time.GetUtcNow()));
+        _broker.RevokeGrants(entry.Id);
+        Assert.Empty(_broker.Grants);
+        Assert.Equal(BrokerError.NotFound, Assert.IsType<Failed>(await Send(Command())).Error);
+        V.Save(V.Data!.Restore(entry.Id, _f.Time.GetUtcNow()));
+        _approver.Answer = ApprovalAnswer.Deny;
+        Assert.Equal(BrokerError.Denied, Assert.IsType<Failed>(await Send(Command())).Error);
+        Assert.Equal(2, _approver.Asked.Count);
+    }
+
+    [Fact]
+    public async Task 詢問期間刪除時不執行()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Once;
+        _approver.OnAsk = (r, _) => { V.Save(V.Data!.Delete(r.Use.EntryId, _f.Time.GetUtcNow())); return Task.FromResult(ApprovalAnswer.Once); };
+        Assert.Equal(BrokerError.NotFound, Assert.IsType<Failed>(await Send(Command())).Error);
+        Assert.False(Ran());
+    }
 }

@@ -16,8 +16,6 @@ public sealed class ImportFormatException(string message) : Exception(message);
 public sealed record ImportPlan(ImmutableArray<ImportRow> New, ImmutableArray<ImportConflict> Conflicts,
     ImmutableArray<string> Errors, ImmutableArray<EnvironmentDef> NewEnvironments)
 {
-    const string UnknownEnvironmentColor = "#5B5FC7";
-
     public static ImportPlan Build(VaultData current, ImportSource source)
     {
         var added = ImmutableArray.CreateBuilder<ImportRow>();
@@ -43,7 +41,7 @@ public sealed record ImportPlan(ImmutableArray<ImportRow> New, ImmutableArray<Im
             else if (!seen.TryAdd(key, row.Line)) errors.Add(T("第 {0} 列：與第 {1} 列重複", row.Line, seen[key]));
             else
             {
-                AddEnvironment(row.Entry.Environment, UnknownEnvironmentColor);
+                AddEnvironment(row.Entry.Environment, VaultData.UnknownEnvironmentColor);
                 if (existing.TryGetValue(key, out var match)) conflicts.Add(new(row, match));
                 else added.Add(row);
             }

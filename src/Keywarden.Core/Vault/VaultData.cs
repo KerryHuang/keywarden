@@ -20,6 +20,13 @@ public sealed record CredentialEntry(string Id, string Name, string Environment,
 /// <param name="AlwaysAsk">每次使用都要核准，不能限時允許或事先授權。</param>
 public sealed record EnvironmentDef(string Name, string Color, bool AlwaysAsk);
 
+/// <summary>最近刪除的帳密，過期後永久刪除。</summary>
+public sealed record DeletedEntry(CredentialEntry Entry, DateTimeOffset DeletedAt)
+{
+    public static readonly TimeSpan Keep = TimeSpan.FromDays(30);
+    public bool IsExpired(DateTimeOffset now) => now >= DeletedAt + Keep;
+}
+
 /// <summary>違反資料規則；訊息可直接顯示給使用者。</summary>
 public sealed class VaultRuleException(string message) : Exception(message);
 
@@ -39,6 +46,9 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     /// <summary>不放在建構子：較早建立的保管檔沒有這個欄位，要能照常開啟。</summary>
     public ImmutableArray<StandingAuthorization> Authorizations { get; init; } = [];
 
+    /// <summary>最近刪除。獨立一份清單，查詢、匯出與程式的要求都只看 <see cref="Entries"/>。不放在建構子的原因同上。</summary>
+    public ImmutableArray<DeletedEntry> Deleted { get; init; } = [];
+
     [JsonIgnore]
     public IReadOnlyList<string> EnvironmentNames => [.. Environments.Select(e => e.Name)];
 
@@ -46,6 +56,8 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     [JsonIgnore]
     public IReadOnlyList<string> Categories => [.. Entries.Select(e => e.Category).Where(c => EntryKey.Normalize(c).Length > 0).DistinctBy(EntryKey.Normalize).Order(StringComparer.CurrentCultureIgnoreCase)];
 
+    /// <summary>匯入或復原時補上的環境用這個顏色。</summary>
+    internal const string UnknownEnvironmentColor = "#5B5FC7";
     const string IdAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
@@ -67,7 +79,40 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         return this with { Entries = Entries.SetItem(IndexOf(entry.Id), entry) };
     }
 
-    public VaultData Remove(string id) => this with { Entries = Entries.RemoveAt(IndexOf(id)), Authorizations = Authorizations.RemoveAll(a => a.Request.EntryId == id) };
+    /// <summary>移到最近刪除；事先授權一併刪除，復原後也不恢復。</summary>
+    public VaultData Delete(string id, DateTimeOffset at) => this with
+    {
+        Entries = Entries.RemoveAt(IndexOf(id)),
+        Authorizations = Authorizations.RemoveAll(a => a.Request.EntryId == id),
+        Deleted = Deleted.Add(new(Entries[IndexOf(id)], at)),
+    };
+
+    /// <summary>識別碼不變。原本的環境已刪除時重新建立，並設為每次都要核准。</summary>
+    public VaultData Restore(string id, DateTimeOffset now)
+    {
+        if (Deleted.FirstOrDefault(d => d.Entry.Id == id) is not { } deleted || deleted.IsExpired(now)) throw new VaultRuleException(T("這筆帳密已不存在"));
+        var environments = FindEnvironment(deleted.Entry.Environment) is null ? Environments.Add(new(deleted.Entry.Environment, UnknownEnvironmentColor, true)) : Environments;
+        return (this with { Entries = Entries.Add(deleted.Entry), Environments = environments, Deleted = Deleted.Remove(deleted) }).Upsert(deleted.Entry);
+    }
+
+    /// <summary>從最近刪除永久刪除。</summary>
+    public VaultData Purge(string id) => this with { Deleted = Deleted.RemoveAll(d => d.Entry.Id == id) };
+
+    /// <summary>沒有過期項目時回傳同一個物件。</summary>
+    public VaultData PurgeExpired(DateTimeOffset now) => Deleted.Any(d => d.IsExpired(now)) ? this with { Deleted = Deleted.RemoveAll(d => d.IsExpired(now)) } : this;
+
+    /// <summary>同名帳密用過的主機。</summary>
+    /// <returns>Pick 是可以直接帶入的主機；分不出來時為 null。</returns>
+    public (IReadOnlyList<string> Hosts, string? Pick) HostsFor(string name, string? environment)
+    {
+        var key = EntryKey.Normalize(name);
+        var same = Entries.Where(e => key.Length > 0 && e.Host.Length > 0 && EntryKey.Normalize(e.Name) == key).ToList();
+        var hosts = Distinct(same);
+        var here = Distinct(same.Where(e => e.Environment == environment));
+        return (hosts, here.Count == 1 ? here[0] : hosts.Count == 1 ? hosts[0] : null);
+
+        static List<string> Distinct(IEnumerable<CredentialEntry> entries) => [.. entries.Select(e => e.Host).DistinctBy(EntryKey.Normalize).Order(StringComparer.CurrentCultureIgnoreCase)];
+    }
 
     public VaultData Authorize(UseRequest request, DateTimeOffset at)
     {
@@ -97,7 +142,8 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         var old = oldName is null ? null : FindEnvironment(oldName) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", oldName));
         if (FindEnvironment(env.Name) is { } same && same != old) throw new VaultRuleException(T("已經有「{0}」這個環境", same.Name));
         if (old is null) return this with { Environments = Environments.Add(env) };
-        return this with { Entries = [.. Entries.Select(e => e.Environment == old.Name ? e with { Environment = env.Name } : e)], Environments = Environments.Replace(old, env) };
+        CredentialEntry Rename(CredentialEntry e) => e.Environment == old.Name ? e with { Environment = env.Name } : e;
+        return this with { Entries = [.. Entries.Select(Rename)], Deleted = [.. Deleted.Select(d => d with { Entry = Rename(d.Entry) })], Environments = Environments.Replace(old, env) };
     }
 
     public VaultData RemoveEnvironment(string name)
@@ -126,8 +172,8 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         // 例外訊息可能夾帶內容片段，不往外傳
         try { data = JsonSerializer.Deserialize<VaultData>(json, Json); }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new VaultRuleException(T("資料內容不完整或格式錯誤")); }
-        if (data is null || data.Entries.IsDefault || data.Environments.IsDefault || data.Authorizations.IsDefault
-            || data.Entries.Any(e => e is null || data.FindEnvironment(e.Environment) is null) || data.Entries.DistinctBy(e => e.Id).Count() != data.Entries.Length)
+        if (data is null || data.Entries.IsDefault || data.Environments.IsDefault || data.Authorizations.IsDefault || data.Deleted.IsDefault || data.Deleted.Any(d => d?.Entry is null)
+            || data.Entries.Any(e => e is null || data.FindEnvironment(e.Environment) is null) || data.Entries.Concat(data.Deleted.Select(d => d.Entry)).DistinctBy(e => e.Id).Count() != data.Entries.Length + data.Deleted.Length)
             throw new VaultRuleException(T("資料內容不完整或格式錯誤"));
         return data;
     }
@@ -143,7 +189,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         while (true)
         {
             var id = RandomNumberGenerator.GetString(IdAlphabet, 6);
-            if (Entries.All(e => e.Id != id)) return id;
+            if (Entries.All(e => e.Id != id) && Deleted.All(d => d.Entry.Id != id)) return id;
         }
     }
 }

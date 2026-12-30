@@ -134,4 +134,14 @@ public sealed class TransferTests
         var result = ImportPlan.Build(current, Csv(text)).Apply(current, new Dictionary<int, ConflictChoice> { [2] = ConflictChoice.Overwrite });
         Assert.Equal(("p2", expected), (Assert.Single(result.Entries).Password, result.Entries[0].Category));
     }
+
+    [Fact]
+    public void 匯出不含最近刪除()
+    {
+        var data = With(Entry());
+        data = data.Delete(data.Entries[0].Id, Now);
+        var opened = Keywarden.Core.Vault.SealedFile.OpenWithPassword(FileKind.Export, EncryptedExport.Write(data, Password, new(8192, 1)), Password);
+        Assert.Equal(-1, opened.Plain.AsSpan().IndexOf("db.example"u8));
+        Assert.Empty(CsvTransfer.Read(CsvTransfer.Write(data)).Rows);
+    }
 }

@@ -76,7 +76,7 @@ public sealed class AuthorizationTests
     {
         var old = Request(Data);
         Assert.Throws<VaultRuleException>(() => Data.Upsert(Data.Entries[0] with { Host = "h2" }).Authorize(old, Now));
-        Assert.Throws<VaultRuleException>(() => Data.Remove(Data.Entries[0].Id).Authorize(old, Now));
+        Assert.Throws<VaultRuleException>(() => Data.Delete(Data.Entries[0].Id, Now).Authorize(old, Now));
     }
 
     [Fact]
@@ -95,7 +95,11 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
-    public void 刪除帳密一併刪除授權() => Assert.Empty(Authorized.Remove(Authorized.Entries[0].Id).Authorizations);
+    public void 刪除帳密一併刪除授權() {
+        var deleted = Authorized.Delete(Authorized.Entries[0].Id, Now);
+        Assert.Empty(deleted.Authorizations);
+        Assert.Empty(deleted.Restore(deleted.Deleted[0].Entry.Id, Now).Authorizations);
+    }
 
     [Fact]
     public void 匯出不含授權()
