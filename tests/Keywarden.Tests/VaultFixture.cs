@@ -34,6 +34,7 @@ public sealed class VaultFixture : IDisposable
     {
         Store = new(Dir["home"], new(8192, 1), Time);
         Settings = new(Dir["home/settings.json"]);
+        Settings.Save(new(Language: Language.Chinese)); // 不受執行測試的電腦語言影響
         Vault = new(Store, Keys, Settings, Time);
     }
 

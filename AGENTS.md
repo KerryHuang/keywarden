@@ -8,3 +8,4 @@
 - `ServerMessage` 不得加入能攜帶帳號或密碼的欄位；沒有核准或授權的任何路徑都不能啟動程式。
 - 檔案格式的相容性：`tests/Keywarden.Tests/Fixtures/export-win.kwx` 必須一直能開啟。格式要改就換識別碼，不改這個檔。
 - 平台呼叫（`WindowsKeyStore`、`MacKeyStore`、`ScreenLockWatcher`）改了要在該平台實機跑測試。
+- 介面文字：程式寫 `T("中文原文")`，XAML 寫 `{l:T '中文原文'}`，英文對照加在 `src/Keywarden.Core/Text/English.resx`；`LangTests` 會擋下漏翻。環境名稱顯示時一律經過 `EnvironmentNames`，存檔、協定與授權用原名。

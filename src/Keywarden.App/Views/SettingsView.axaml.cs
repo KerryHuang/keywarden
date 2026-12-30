@@ -3,6 +3,8 @@ using System.Security;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Keywarden.Core;
 using Keywarden.Core.Vault;
 
 namespace Keywarden.App.Views;
@@ -15,18 +17,25 @@ public sealed record PaletteColor(string Name, string Hex)
 /// <summary>設定頁的一列；OriginalName 為 null 表示還沒儲存過。</summary>
 public sealed class EnvironmentRow
 {
-    static readonly PaletteColor[] Standard =
-        [new("紅", "#D13438"), new("橘", "#C27A00"), new("綠", "#107C10"), new("藍", "#0F6CBD"), new("紫", "#5B5FC7"), new("灰", "#6E6E6E")];
+    static PaletteColor[] Standard =>
+        [new(T("紅"), "#D13438"), new(T("橘"), "#C27A00"), new(T("綠"), "#107C10"), new(T("藍"), "#0F6CBD"), new(T("紫"), "#5B5FC7"), new(T("灰"), "#6E6E6E")];
 
-    public EnvironmentRow(EnvironmentDef? env)
+    /// <param name="all">目前所有環境的名稱。</param>
+    public EnvironmentRow(EnvironmentDef? env, IReadOnlyList<string> all)
     {
+        var shown = EnvironmentNames.Display(env?.Name ?? "", all);
+        Hint = shown == (env?.Name ?? "") ? "" : T("顯示為「{0}」", shown);
         (OriginalName, Name, AlwaysAsk) = (env?.Name, env?.Name ?? "", env?.AlwaysAsk ?? true);
         var hex = env?.Color ?? Standard[3].Hex;
-        Palette = Standard.Any(c => c.Hex == hex) ? Standard : [.. Standard, new("自訂", hex)];
+        var standard = Standard;
+        Palette = standard.Any(c => c.Hex == hex) ? standard : [.. standard, new(T("自訂"), hex)];
         Color = Palette.First(c => c.Hex == hex);
     }
 
     public string? OriginalName { get; }
+    /// <summary>清單上顯示的名稱與原名不同時的說明。</summary>
+    public string Hint { get; }
+    public bool HasHint => Hint.Length > 0;
     public string Name { get; set; }
     public PaletteColor? Color { get; set; }
     public IReadOnlyList<PaletteColor> Palette { get; }
@@ -58,12 +67,14 @@ public sealed partial class SettingsView : UserControl
         if (Vault.Data is not { } data) return;
         _loading = true;
         var remember = Vault.Settings.RememberComputer;
-        RememberText.Text = remember ? "已記住這台電腦：按一下就能解鎖，不必輸入主密碼。" : "目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。";
-        RememberButton.Content = remember ? "不再記住這台電腦" : "記住這台電腦";
+        RememberText.Text = remember ? T("已記住這台電腦：按一下就能解鎖，不必輸入主密碼。") : T("目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。");
+        RememberButton.Content = remember ? T("不再記住這台電腦") : T("記住這台電腦");
+        ThemeInput.SelectedIndex = (int)Vault.Settings.Theme;
+        LanguageInput.SelectedIndex = (int)Vault.Settings.Language;
         AutoLockInput.Value = Vault.Settings.AutoLockMinutes;
         StartupInput.IsChecked = _services.Startup.IsEnabled;
         _environments.Clear();
-        foreach (var env in data.Environments) _environments.Add(new(env));
+        foreach (var env in data.Environments) _environments.Add(new(env, data.EnvironmentNames));
         _backups = Vault.ListBackups();
         BackupList.ItemsSource = _backups.Select(b => b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).ToList();
         BackupList.SelectedIndex = 0;
@@ -75,24 +86,42 @@ public sealed partial class SettingsView : UserControl
     {
         try { if (await action() is { } message) StatusText.Text = message; }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
-        catch (SecurityException) { StatusText.Text = "沒有權限變更這項設定"; }
+        catch (SecurityException) { StatusText.Text = T("沒有權限變更這項設定"); }
         Refresh();
     }
 
     void OnRemember(object? sender, RoutedEventArgs e) => Run(async () =>
     {
         var turnOn = !Vault.Settings.RememberComputer;
-        if (turnOn && (!await ConfirmDialog.AskAsync(Owner, Vault, "解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。\n\n代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。", "記住這台電腦") || Vault.Data is null)) return null;
+        if (turnOn && (!await ConfirmDialog.AskAsync(Owner, Vault, T("解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。") + "\n\n" + T("代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。"), T("記住這台電腦")) || Vault.Data is null)) return null;
         await Vault.SetRememberAsync(turnOn);
-        return turnOn ? "已記住這台電腦" : "已刪除系統中的金鑰";
+        return turnOn ? T("已記住這台電腦") : T("已刪除系統中的金鑰");
     });
 
     void OnAutoLockChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
-        if (_loading || e.NewValue is not { } minutes) return;
-        try { Vault.UpdateSettings(Vault.Settings with { AutoLockMinutes = (int)minutes }); }
-        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
+        if (e.NewValue is { } minutes) Update(s => s with { AutoLockMinutes = (int)minutes });
     }
+
+    void OnThemeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ThemeInput.SelectedIndex is >= 0 and var i) Update(s => s with { Theme = (Core.Theme)i });
+    }
+
+    void OnLanguageChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (LanguageInput.SelectedIndex is >= 0 and var i) Update(s => s with { Language = (Language)i });
+    }
+
+    void Update(Func<Settings, Settings> change)
+    {
+        if (_loading) return;
+        try { Vault.UpdateSettings(change(Vault.Settings)); }
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; Refresh(); }
+    }
+
+    /// <summary>切換語言會重建畫面，把鍵盤焦點放回原來的選項。</summary>
+    internal void FocusLanguage() => Dispatcher.UIThread.Post(() => LanguageInput.ContainerFromIndex(LanguageInput.SelectedIndex)?.Focus());
 
     void OnStartupChanged(object? sender, RoutedEventArgs e)
     {
@@ -101,18 +130,18 @@ public sealed partial class SettingsView : UserControl
         Run(() => { _services.Startup.Set(enabled); return Task.FromResult<string?>(null); });
     }
 
-    void OnAddEnvironment(object? sender, RoutedEventArgs e) => _environments.Add(new(null));
+    void OnAddEnvironment(object? sender, RoutedEventArgs e) => _environments.Add(new(null, []));
     void OnSaveEnvironment(object? sender, RoutedEventArgs e) => SaveEnvironment(Row(sender));
     void OnDeleteEnvironment(object? sender, RoutedEventArgs e) => DeleteEnvironment(Row(sender));
     static EnvironmentRow Row(object? sender) => (EnvironmentRow)((Control)sender!).DataContext!;
 
     internal void SaveEnvironment(EnvironmentRow row) =>
-        ChangeEnvironments(d => d.UpsertEnvironment(row.OriginalName, new(row.Name, row.Color!.Hex, row.AlwaysAsk)), "環境已儲存");
+        ChangeEnvironments(d => d.UpsertEnvironment(row.OriginalName, new(row.Name, row.Color!.Hex, row.AlwaysAsk)), T("環境已儲存"));
 
     internal void DeleteEnvironment(EnvironmentRow row)
     {
         if (row.OriginalName is not { } name) { _environments.Remove(row); return; }
-        ChangeEnvironments(d => d.RemoveEnvironment(name), "環境已刪除");
+        ChangeEnvironments(d => d.RemoveEnvironment(name), T("環境已刪除"));
     }
 
     void ChangeEnvironments(Func<VaultData, VaultData> change, string done)
@@ -129,7 +158,7 @@ public sealed partial class SettingsView : UserControl
     void OnChangePassword(object? sender, RoutedEventArgs e)
     {
         var (current, next, repeat) = (CurrentPasswordInput.Text ?? "", NewPasswordInput.Text ?? "", NewRepeatInput.Text ?? "");
-        if (next != repeat) { StatusText.Text = "兩次輸入的密碼不同"; return; }
+        if (next != repeat) { StatusText.Text = T("兩次輸入的密碼不同"); return; }
         Run(async () =>
         {
             ChangePasswordButton.IsEnabled = false;
@@ -137,7 +166,7 @@ public sealed partial class SettingsView : UserControl
             {
                 var warning = await Vault.ChangePasswordAsync(current, next);
                 (CurrentPasswordInput.Text, NewPasswordInput.Text, NewRepeatInput.Text) = ("", "", "");
-                return warning ?? "主密碼已變更";
+                return warning ?? T("主密碼已變更");
             }
             finally { ChangePasswordButton.IsEnabled = true; }
         });
@@ -147,7 +176,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (BackupList.SelectedIndex < 0) return null;
         var backup = _backups[BackupList.SelectedIndex];
-        if (await ConfirmDialog.AskAsync(Owner, Vault, $"還原到 {backup.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。", "還原")) Vault.RestoreBackup(backup);
+        if (await ConfirmDialog.AskAsync(Owner, Vault, T("還原到 {0:yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。", backup.CreatedAt.ToLocalTime()), T("還原"))) Vault.RestoreBackup(backup);
         return null;
     });
 }

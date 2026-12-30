@@ -1,9 +1,9 @@
-<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
         xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.ConfirmDialog" Title="keywarden">
   <StackPanel Margin="20" Spacing="16" Width="380">
     <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-      <Button x:Name="CancelButton" Content="取消" IsCancel="True" Click="OnCancel" />
+      <Button x:Name="CancelButton" Content="{l:T '取消'}" IsCancel="True" Click="OnCancel" />
       <Button x:Name="OkButton" Click="OnOk" />
     </StackPanel>
   </StackPanel>

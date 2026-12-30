@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Keywarden.App.Broker;
+using Keywarden.Core;
 using Keywarden.Core.Broker;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -54,6 +55,16 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         var (code, output, error) = await Run("list");
         Assert.Equal((120, ""), (code, output));
         Assert.Contains("沒有執行", error);
+    }
+
+    [Fact]
+    public async Task 英文設定時kw的訊息是英文()
+    {
+        _f.Settings.Save(new(Language: Language.English));
+        Assert.Contains("keywarden is not running", (await Run("list")).Err);
+        var (_, usage, _) = await Run("--help");
+        Assert.Contains("Usage:", usage);
+        Assert.DoesNotMatch(Sources.Chinese(), usage);
     }
 
     [Fact]
@@ -135,6 +146,7 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         Serve();
         await using var client = await Mcp();
         Assert.Equal(["list_credentials", "run_with_credential"], (await client.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).Order());
+        Assert.All(await client.ListToolsAsync(cancellationToken: Ct), t => Assert.DoesNotMatch(Sources.Chinese(), t.Description + t.JsonSchema));
         var result = await client.CallToolAsync("list_credentials", cancellationToken: Ct);
         Assert.NotEqual(true, result.IsError);
         Assert.Contains("測試庫", Text(result));

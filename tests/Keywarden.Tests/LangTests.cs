@@ -26,6 +26,7 @@ public sealed partial class LangTests : IDisposable
         Lang.Use(Language.English, Taiwan);
         Assert.Equal("There is no environment named “UAT”", Lang.T("沒有「{0}」這個環境", "UAT"));
         Assert.Equal("沒有這個鍵 1", Lang.T("沒有這個鍵 {0}", 1));
+        Assert.Equal(", ", Lang.T("、"));
     }
 
     [Theory, InlineData("zh-TW", false), InlineData("zh-CN", false), InlineData("en-US", true), InlineData("ja-JP", true)]
@@ -50,7 +51,7 @@ public sealed partial class LangTests : IDisposable
     }
 
     [Fact]
-    public void 原始碼沒有漏翻的中文() => Assert.Empty(Sources.Files().Where(f => f.Contains("Keywarden.Core")).SelectMany(Sources.Untranslated));
+    public void 原始碼沒有漏翻的中文() => Assert.Empty(Sources.Files().SelectMany(Sources.Untranslated));
 
     [GeneratedRegex(@"\{\d+")] private static partial Regex Placeholder();
 
@@ -126,7 +127,7 @@ static partial class Sources
     public static IEnumerable<string> Keys(string file) => Call(file).Matches(Code(file)).Select(m => file.EndsWith(".cs") ? Regex.Unescape(m.Groups[1].Value) : m.Groups[1].Value);
 
     public static IEnumerable<string> Untranslated(string file) =>
-        Call(file).Replace(Code(file), "").Split('\n').Where(l => Chinese().IsMatch(l) && !l.Contains("ChineseHeaders =") || (file.EndsWith(".cs") && DynamicKey().IsMatch(l)))
+        Call(file).Replace(Code(file), "").Split('\n').Where(l => Chinese().IsMatch(l) && !(l.Contains("ChineseHeaders =") || l.Contains("Content=\"中文\"")) || (file.EndsWith(".cs") && DynamicKey().IsMatch(l)))
             .Select(l => $"{Path.GetFileName(file)}: {l.Trim()}");
 
     [GeneratedRegex("""

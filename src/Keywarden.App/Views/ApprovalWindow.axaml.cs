@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Keywarden.App.Broker;
+using Keywarden.Core;
 
 namespace Keywarden.App.Views;
 
@@ -19,8 +20,8 @@ public sealed partial class ApprovalWindow : Window
         _time = time;
         InitializeComponent();
         var use = request.Use;
-        SourceText.Text = $"{Visible(request.Source)}（自報，未驗證）";
-        CredentialText.Text = string.Join(" / ", new[] { use.Name, use.Environment, use.Account }.Where(t => t.Length > 0).Select(Visible));
+        SourceText.Text = T("{0}（自報，未驗證）", Describe.Source(request.Source));
+        CredentialText.Text = Describe.Credential(use, EnvironmentNames.Full(use.Environment, request.Environments));
         HostText.Text = Visible(use.Host);
         ExecutableText.Text = Visible(use.Executable);
         ArgumentsText.Text = string.Join(" ", use.Arguments.Select(Argument));
@@ -52,7 +53,7 @@ public sealed partial class ApprovalWindow : Window
     void OnOnce(object? sender, RoutedEventArgs e) => Answer(ApprovalAnswer.Once);
     void OnHour(object? sender, RoutedEventArgs e) => Answer(ApprovalAnswer.Hour);
 
-    internal static string FieldName(string field) => field switch { "host" => "主機", "account" => "帳號", _ => "密碼" };
+    internal static string FieldName(string field) => field switch { "host" => T("主機"), "account" => T("帳號"), _ => T("密碼") };
 
     /// <summary>空白參數與含空白的參數加引號，看得出參數的分界。</summary>
     internal static string Argument(string argument) =>

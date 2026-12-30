@@ -1,5 +1,6 @@
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Keywarden.Core;
 using Keywarden.Core.Vault;
 
 namespace Keywarden.App.Views;
@@ -8,6 +9,7 @@ public sealed partial class EntryEditor : DialogWindow
 {
     readonly Services _services;
     readonly string _id;
+    readonly IReadOnlyList<string> _environments; // 與選單同順序的原名
 
     /// <param name="environment">新增時預先選好的環境。</param>
     public EntryEditor(Services services, CredentialEntry? entry, string? environment)
@@ -15,11 +17,12 @@ public sealed partial class EntryEditor : DialogWindow
         (_services, _id) = (services, entry?.Id ?? "");
         InitializeComponent();
         Track(services.Vault);
-        Title = entry is null ? "新增帳密" : "編輯帳密";
+        Title = entry is null ? T("新增帳密") : T("編輯帳密");
         var data = services.Vault.Data!;
         NameInput.ItemsSource = data.Entries.Select(e => e.Name).Distinct().Order().ToList();
-        EnvironmentInput.ItemsSource = data.Environments.Select(e => e.Name).ToList();
-        EnvironmentInput.SelectedItem = entry?.Environment ?? data.Environments.FirstOrDefault(e => e.Name == environment)?.Name;
+        _environments = data.EnvironmentNames;
+        EnvironmentInput.ItemsSource = _environments.Select(n => EnvironmentNames.Display(n, _environments)).ToList();
+        EnvironmentInput.SelectedIndex = _environments.ToList().IndexOf(entry?.Environment ?? environment ?? "");
         if (entry is not null)
             (NameInput.Text, HostInput.Text, AccountInput.Text, PasswordInput.Text, DescriptionInput.Text) = (entry.Name, entry.Host, entry.Account, entry.Password, entry.Description);
         // 按住才顯示：Button 會自己處理滑鼠事件，所以要連已處理的一起收
@@ -46,7 +49,7 @@ public sealed partial class EntryEditor : DialogWindow
         if (_services.Vault.Data is not { } data) return;
         try
         {
-            _services.Vault.Save(data.Upsert(new(_id, NameInput.Text ?? "", EnvironmentInput.SelectedItem as string ?? "", HostInput.Text ?? "",
+            _services.Vault.Save(data.Upsert(new(_id, NameInput.Text ?? "", EnvironmentInput.SelectedIndex is >= 0 and var i ? _environments[i] : "", HostInput.Text ?? "",
                 AccountInput.Text ?? "", PasswordInput.Text ?? "", DescriptionInput.Text ?? "", _services.Time.GetUtcNow())));
             Close(true);
         }

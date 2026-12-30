@@ -32,6 +32,7 @@ public sealed partial class App : Application
         var (paths, time) = (AppPaths.Default, TimeProvider.System);
         var vault = new VaultController(new(paths.Directory, KdfParams.Default, time), KeyStores.ForCurrentPlatform(paths.KeyService), new(paths.Settings), time,
             a => Dispatcher.UIThread.Post(a));
+        Appearance.Apply(vault.Settings);
         MainWindow window = null!; // 下面幾個物件要用到視窗，建立順序上晚一步才指定
         var clipboard = new ClipboardGuard(new SystemClipboard(() => window.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
         var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -62,28 +63,19 @@ public sealed partial class App : Application
         }
 
         if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(Open);
-        SetTray(Open, vault.Lock, Exit);
+        var tray = SetTray(Open, vault.Lock, Exit);
+        vault.SettingsChanged += tray.Refresh; // 主視窗先訂閱，這時語言已套用
         if (desktop.Args?.Contains("--hidden") != true) Open();
     }
 
     static WindowIcon LoadIcon() => new(AssetLoader.Open(new Uri("avares://Keywarden/Assets/app.png")));
 
-    void SetTray(Action open, Action @lock, Action exit)
+    TrayMenu SetTray(Action open, Action @lock, Action exit)
     {
-        static NativeMenuItem Item(string header, Action action)
-        {
-            var item = new NativeMenuItem(header);
-            item.Click += (_, _) => action();
-            return item;
-        }
-
-        var tray = new TrayIcon
-        {
-            Icon = LoadIcon(),
-            ToolTipText = "keywarden",
-            Menu = new NativeMenu { Items = { Item("開啟", open), Item("上鎖", @lock), new NativeMenuItemSeparator(), Item("結束", exit) } },
-        };
+        var menu = new TrayMenu(open, @lock, exit);
+        var tray = new TrayIcon { Icon = LoadIcon(), ToolTipText = "keywarden", Menu = menu.Menu };
         tray.Clicked += (_, _) => open();
         TrayIcon.SetIcons(this, [tray]);
+        return menu;
     }
 }

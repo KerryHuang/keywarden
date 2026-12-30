@@ -5,6 +5,7 @@
     <RootNamespace>Keywarden.Cli</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="Keywarden.Core.Lang" Static="true" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.*" />
     <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
     <ProjectReference Include="../Keywarden.Core/Keywarden.Core.csproj" />

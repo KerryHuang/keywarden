@@ -85,7 +85,7 @@ public sealed class MainWindowTests : IDisposable
         var e = Ui.Dialog<EntryEditor>(_a.Window);
         Assert.Contains("AI 看得到這一欄，不要寫密碼", e.DescriptionHint.Text);
         (e.NameInput.Text, e.HostInput.Text, e.AccountInput.Text, e.PasswordInput.Text) = ("OL", "ol.example", "me", " p ");
-        e.EnvironmentInput.SelectedItem = "Staging";
+        e.EnvironmentInput.SelectedItem = "測試";
         Ui.Click(e.SaveButton);
         Assert.Empty(_a.Window.OwnedWindows);
         Assert.False(v.EmptyPanel.IsVisible);
@@ -101,7 +101,7 @@ public sealed class MainWindowTests : IDisposable
         Ui.Click(v.AddButton);
         var e = Ui.Dialog<EntryEditor>(_a.Window);
         (e.NameInput.Text, e.HostInput.Text, e.AccountInput.Text) = ("資料庫", "DB.example", "app");
-        e.EnvironmentInput.SelectedItem = "Staging";
+        e.EnvironmentInput.SelectedItem = "測試";
         Ui.Click(e.SaveButton);
         Assert.Contains("已經有", e.ErrorText.Text);
         Assert.Single(_a.Window.OwnedWindows);

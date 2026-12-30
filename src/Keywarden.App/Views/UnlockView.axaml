@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
              x:Class="Keywarden.App.Views.UnlockView">
   <ScrollViewer>
     <StackPanel Width="380" VerticalAlignment="Center" Spacing="12" Margin="20">
@@ -6,20 +6,20 @@
       <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="False" />
       <TextBlock x:Name="Message" Classes="hint" />
       <StackPanel x:Name="PasswordPanel" Spacing="8">
-        <TextBox x:Name="PasswordInput" PasswordChar="●" PlaceholderText="主密碼" />
-        <TextBox x:Name="RepeatInput" PasswordChar="●" PlaceholderText="再輸入一次主密碼" />
+        <TextBox x:Name="PasswordInput" PasswordChar="●" PlaceholderText="{l:T '主密碼'}" />
+        <TextBox x:Name="RepeatInput" PasswordChar="●" PlaceholderText="{l:T '再輸入一次主密碼'}" />
       </StackPanel>
       <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False" />
       <Button x:Name="SubmitButton" Classes="accent" IsDefault="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnSubmit" />
-      <Button x:Name="UsePasswordButton" Content="改用主密碼" Click="OnUsePassword" />
-      <Expander x:Name="BackupPanel" Header="檔案損壞？從備份還原" HorizontalAlignment="Stretch">
+      <Button x:Name="UsePasswordButton" Content="{l:T '改用主密碼'}" Click="OnUsePassword" />
+      <Expander x:Name="BackupPanel" Header="{l:T '檔案損壞？從備份還原'}" HorizontalAlignment="Stretch">
         <StackPanel Spacing="8">
-          <TextBlock Classes="hint" Text="會用選擇的備份取代目前的保管檔。目前的檔案會改名保留，不會刪除。" />
+          <TextBlock Classes="hint" Text="{l:T '會用選擇的備份取代目前的保管檔。目前的檔案會改名保留，不會刪除。'}" />
           <ComboBox x:Name="BackupList" HorizontalAlignment="Stretch" />
-          <Button x:Name="RestoreButton" Content="還原這份備份" Click="OnRestore" />
+          <Button x:Name="RestoreButton" Content="{l:T '還原這份備份'}" Click="OnRestore" />
         </StackPanel>
       </Expander>
-      <Button x:Name="CreateNewButton" Content="不還原，建立新的保管檔" Click="OnCreateNew" />
+      <Button x:Name="CreateNewButton" Content="{l:T '不還原，建立新的保管檔'}" Click="OnCreateNew" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

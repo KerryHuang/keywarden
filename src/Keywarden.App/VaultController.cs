@@ -28,6 +28,9 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     /// <summary>要求上鎖時觸發，即使本來就鎖著；畫面藉此清掉輸入到一半的主密碼。</summary>
     public event Action? LockRequested;
 
+    /// <summary>設定已保存。</summary>
+    public event Action? SettingsChanged;
+
     public VaultState State => _session is not null ? VaultState.Unlocked : store.Exists ? VaultState.Locked : VaultState.Missing;
 
     /// <summary>上鎖時為 null。</summary>
@@ -39,6 +42,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     {
         settings.Save(value);
         Touch();
+        SettingsChanged?.Invoke();
     }
 
     /// <summary>剛建立、還沒看過備份提醒。</summary>
@@ -104,7 +108,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         var session = Session;
         var warning = await InBackground(s =>
         {
-            if (!s.VerifyPassword(current)) throw new VaultRuleException("目前的主密碼不對");
+            if (!s.VerifyPassword(current)) throw new VaultRuleException(T("目前的主密碼不對"));
             return s.ChangePassword(next);
         });
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
@@ -113,10 +117,10 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         {
             try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
             UpdateSettings(Settings with { RememberComputer = false });
-            return Describe(string.Join("；", new[] { warning, "無法更新系統金鑰中心，已關閉「記住這台電腦」" }.OfType<string>()));
+            return Describe(string.Join(T("；"), new[] { warning, T("無法更新系統金鑰中心，已關閉「記住這台電腦」") }.OfType<string>()));
         }
 
-        static string? Describe(string? problem) => problem is null ? null : $"主密碼已變更，但{problem}";
+        static string? Describe(string? problem) => problem is null ? null : T("主密碼已變更，但{0}", problem);
     }
 
     public Task<bool> VerifyPasswordAsync(string password) => InBackground(s => s.VerifyPassword(password));
@@ -129,7 +133,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         {
             lock (_gate)
                 try { return work(session); }
-                catch (ObjectDisposedException) { throw new VaultRuleException("已上鎖，操作已取消"); }
+                catch (ObjectDisposedException) { throw new VaultRuleException(Lang.T("已上鎖，操作已取消")); }
         });
     }
 
@@ -213,14 +217,14 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     /// <summary>使用者有操作，重新計算閒置時間。</summary>
     public void Touch() => _idle?.Change(TimeSpan.FromMinutes(Settings.AutoLockMinutes), Timeout.InfiniteTimeSpan);
 
-    VaultSession Session => _session ?? throw new InvalidOperationException("已上鎖");
+    VaultSession Session => _session ?? throw new InvalidOperationException(T("已上鎖"));
 
     Task OpenAsync(Func<VaultSession> open) => OpenAsync(open, _lockRequests);
 
     /// <param name="requests">開始解鎖時的上鎖要求次數。</param>
     async Task OpenAsync(Func<VaultSession> open, int requests)
     {
-        if (_session is not null) throw new InvalidOperationException("已經解鎖");
+        if (_session is not null) throw new InvalidOperationException(T("已經解鎖"));
         var session = await Task.Run(open);
         // 推導金鑰的期間電腦可能已鎖定，以上鎖要求為準
         if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }

@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Keywarden.Core.Broker;
 
 namespace Keywarden.Core.Vault;
@@ -34,6 +35,9 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
 {
     /// <summary>不放在建構子：較早建立的保管檔沒有這個欄位，要能照常開啟。</summary>
     public ImmutableArray<StandingAuthorization> Authorizations { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<string> EnvironmentNames => [.. Environments.Select(e => e.Name)];
 
     const string IdAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };

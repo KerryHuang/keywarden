@@ -49,13 +49,13 @@ public sealed class PipeServer(string name, Func<ClientMessage, Func<ServerMessa
             {
                 limit.CancelAfter(RequestTime);
                 try { request = await Wire.ReadAsync<ClientMessage>(pipe, limit.Token); }
-                catch (InvalidDataException) { await Send(new Failed(BrokerError.Invalid, "看不懂這個要求，kw 與 keywarden 的版本可能不同")); request = null; }
+                catch (InvalidDataException) { await Send(new Failed(BrokerError.Invalid, T("看不懂這個要求，kw 與 keywarden 的版本可能不同"))); request = null; }
             }
             var gone = WatchAsync(pipe, stop);
             if (request is not null)
                 try { await handle(request, Send, stop.Token); }
                 // 一個有問題的要求不能讓整個程式結束；訊息只放類型，避免帶出內容
-                catch (Exception e) when (e is not (OperationCanceledException or IOException)) { await Send(new Failed(BrokerError.Invalid, $"處理要求時發生錯誤（{e.GetType().Name}）")); }
+                catch (Exception e) when (e is not (OperationCanceledException or IOException)) { await Send(new Failed(BrokerError.Invalid, T("處理要求時發生錯誤（{0}）", e.GetType().Name))); }
             // 等對方讀完最後一則訊息自己離開，太早關閉會遺失輸出
             await gone.WaitAsync(CloseTime, _stop.Token);
         }

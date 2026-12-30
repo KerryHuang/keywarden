@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 
 const int UsageError = 2, Interrupted = 130;
 
+BrokerClient.UseLanguageSetting();
 Invocation invocation;
 try { invocation = CommandLine.Parse(args); }
 catch (UsageException e)
@@ -37,7 +38,7 @@ switch (invocation)
 
     case RunInvocation run:
         CancelOnInterrupt();
-        return Finish(await Send(BrokerClient.Command(run.Credential, run.Executable, run.Arguments, Environment.CurrentDirectory, run.Variables, "kw 命令列")));
+        return Finish(await Send(BrokerClient.Command(run.Credential, run.Executable, run.Arguments, Environment.CurrentDirectory, run.Variables, "kw")));
 
     default: throw new InvalidOperationException();
 }

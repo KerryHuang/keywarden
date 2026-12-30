@@ -1,23 +1,23 @@
-<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.ImportDialog" Title="匯入">
+<views:DialogWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
+        xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.ImportDialog" Title="{l:T '匯入'}">
   <StackPanel Margin="20" Spacing="10" Width="640">
     <TextBlock x:Name="FileText" Classes="hint" />
     <DockPanel x:Name="FilePasswordPanel">
-      <Button x:Name="OpenFileButton" DockPanel.Dock="Right" Content="開啟" Margin="8,0,0,0" Click="OnOpenFile" />
-      <TextBox x:Name="FilePasswordInput" PasswordChar="●" PlaceholderText="這個檔案的密碼" />
+      <Button x:Name="OpenFileButton" DockPanel.Dock="Right" Content="{l:T '開啟'}" Margin="8,0,0,0" Click="OnOpenFile" />
+      <TextBox x:Name="FilePasswordInput" PasswordChar="●" PlaceholderText="{l:T '這個檔案的密碼'}" />
     </DockPanel>
     <TextBlock x:Name="ErrorText" Classes="error" IsVisible="False" />
     <StackPanel x:Name="PreviewPanel" Spacing="8" IsVisible="False">
       <TextBlock x:Name="SummaryText" Classes="section" />
       <TextBlock x:Name="EnvironmentText" Classes="hint" />
       <ScrollViewer MaxHeight="100"><TextBlock x:Name="ErrorList" Classes="error" /></ScrollViewer>
-      <TextBlock x:Name="ConflictHint" Classes="hint" Text="以下項目已存在。覆蓋會換掉密碼與說明。" />
+      <TextBlock x:Name="ConflictHint" Classes="hint" Text="{l:T '以下項目已存在。覆蓋會換掉密碼與說明。'}" />
       <ListBox x:Name="ConflictList" MaxHeight="260">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="views:ConflictRow">
             <DockPanel>
-              <Button DockPanel.Dock="Right" Classes="small" Content="套用到其餘全部" Margin="8,0,0,0" Click="OnApplyToAll" />
-              <ComboBox DockPanel.Dock="Right" SelectedIndex="{Binding ChoiceIndex}" Width="90"><ComboBoxItem Content="略過" /><ComboBoxItem Content="覆蓋" /></ComboBox>
+              <Button DockPanel.Dock="Right" Classes="small" Content="{l:T '套用到其餘全部'}" Margin="8,0,0,0" Click="OnApplyToAll" />
+              <ComboBox DockPanel.Dock="Right" SelectedIndex="{Binding ChoiceIndex}" Width="90"><ComboBoxItem Content="{l:T '略過'}" /><ComboBoxItem Content="{l:T '覆蓋'}" /></ComboBox>
               <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
           </DataTemplate>
@@ -25,8 +25,8 @@
       </ListBox>
     </StackPanel>
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-      <Button x:Name="CancelButton" Content="取消" Click="OnCancel" />
-      <Button x:Name="ImportButton" Content="匯入" Classes="accent" IsEnabled="False" Click="OnImport" />
+      <Button x:Name="CancelButton" Content="{l:T '取消'}" Click="OnCancel" />
+      <Button x:Name="ImportButton" Content="{l:T '匯入'}" Classes="accent" IsEnabled="False" Click="OnImport" />
     </StackPanel>
   </StackPanel>
 </views:DialogWindow>

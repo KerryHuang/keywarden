@@ -16,7 +16,7 @@ public sealed class ApprovalWindowTests
 
     static ApprovalRequest Request(bool canRemember = true, params string[] args) => new("Claude Code", UseRequest.For(
         new("abc234", "資料庫", "Staging", "db-stg.example", "app_reader", "zzsecret", "", default), "/usr/bin/dotnet", args, "/work/demo",
-        new Dictionary<string, string> { ["DB_USER"] = "account", ["DB_PASSWORD"] = "password" }), canRemember);
+        new Dictionary<string, string> { ["DB_USER"] = "account", ["DB_PASSWORD"] = "password" }), canRemember, ["PRD", "Staging", "Dev"]);
 
     (ApprovalWindow, Task<ApprovalAnswer>) Open(ApprovalRequest? request = null, CancellationToken cancel = default)
     {
@@ -80,7 +80,7 @@ public sealed class ApprovalWindowTests
         var (w, _) = Open(Request(true, "run", "a b", "", "x\ny"));
         Assert.Contains("Claude Code", w.SourceText.Text);
         Assert.Contains("未驗證", w.SourceText.Text);
-        Assert.Equal("資料庫 / Staging / app_reader", w.CredentialText.Text);
+        Assert.Equal("資料庫 / 測試（Staging） / app_reader", w.CredentialText.Text);
         Assert.Equal(("db-stg.example", "/usr/bin/dotnet", "/work/demo"), (w.HostText.Text, w.ExecutableText.Text, w.DirectoryText.Text));
         Assert.Equal("run \"a b\" \"\" x⟨U+000A⟩y", w.ArgumentsText.Text);
         Assert.Contains("DB_PASSWORD ← 密碼", w.VariablesText.Text);

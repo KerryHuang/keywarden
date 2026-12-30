@@ -5,8 +5,8 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="、" xml:space="preserve"><value>,</value></data>
-  <data name="；" xml:space="preserve"><value>;</value></data>
+  <data name="、" xml:space="preserve"><value>, </value></data>
+  <data name="；" xml:space="preserve"><value>; </value></data>
   <data name="訊息過大" xml:space="preserve"><value>The message is too large</value></data>
   <data name="訊息長度不合理" xml:space="preserve"><value>The message length is invalid</value></data>
   <data name="訊息是空的" xml:space="preserve"><value>The message is empty</value></data>
@@ -52,4 +52,229 @@
   <data name="找不到保管檔" xml:space="preserve"><value>The vault file was not found</value></data>
   <data name="部分舊備份無法刪除，仍可用舊密碼開啟" xml:space="preserve"><value>some old backups couldn’t be deleted and can still be opened with the old password</value></data>
   <data name="使用紀錄無法轉換，之後會重新開始" xml:space="preserve"><value>the activity log couldn’t be converted and will start over</value></data>
+  <data name="開啟" xml:space="preserve"><value>Open</value></data>
+  <data name="上鎖" xml:space="preserve"><value>Lock</value></data>
+  <data name="結束" xml:space="preserve"><value>Quit</value></data>
+  <data name="不支援的要求" xml:space="preserve"><value>Unsupported request</value></data>
+  <data name="keywarden 已上鎖，請先解鎖" xml:space="preserve"><value>keywarden is locked. Unlock it first</value></data>
+  <data name="沒有「{0}」這個環境，可用的有：{1}" xml:space="preserve"><value>There is no environment named “{0}”. Available: {1}</value></data>
+  <data name="使用者拒絕了這個要求" xml:space="preserve"><value>The user denied this request</value></data>
+  <data name="沒有人回應核准，已視為拒絕" xml:space="preserve"><value>Nobody answered the approval request, so it was treated as denied</value></data>
+  <data name="無法寫入使用紀錄，沒有執行" xml:space="preserve"><value>The activity log couldn’t be written, so nothing was run</value></data>
+  <data name="帳密在詢問期間已變更，沒有執行" xml:space="preserve"><value>The credential changed while waiting for approval, so nothing was run</value></data>
+  <data name="keywarden 已上鎖，沒有執行" xml:space="preserve"><value>keywarden is locked, so nothing was run</value></data>
+  <data name="找不到「{0}」，請用「名稱/環境」或識別碼指定，可用 kw list 查看" xml:space="preserve"><value>“{0}” was not found. Use name/environment or an id; run kw list to see them</value></data>
+  <data name="「{0}」不只一筆，請改用識別碼：" xml:space="preserve"><value>“{0}” matches more than one credential. Use an id instead:</value></data>
+  <data name="工作目錄不存在：{0}" xml:space="preserve"><value>The working directory doesn’t exist: {0}</value></data>
+  <data name="沒有指定要執行的程式" xml:space="preserve"><value>No program was specified</value></data>
+  <data name="找不到可執行的程式：{0}" xml:space="preserve"><value>Program not found: {0}</value></data>
+  <data name="環境變數名稱不正確：{0}" xml:space="preserve"><value>Invalid environment variable name: {0}</value></data>
+  <data name="參數太長" xml:space="preserve"><value>The arguments are too long</value></data>
+  <data name="參數含有不允許的字元" xml:space="preserve"><value>The arguments contain a character that isn’t allowed</value></data>
+  <data name="批次檔的路徑與參數不能含有 &quot; % &amp; | &lt; &gt; ^ ! 或換行，請改為直接執行程式" xml:space="preserve"><value>The path and arguments of a batch file can’t contain " % &amp; | &lt; &gt; ^ ! or line breaks. Run the program directly instead</value></data>
+  <data name="沒有「{0}」這個欄位，只能用 host、account、password" xml:space="preserve"><value>There is no field named “{0}”. Use host, account or password</value></data>
+  <data name="無法啟動 {0}（代碼 {1}）" xml:space="preserve"><value>Couldn’t start {0} (code {1})</value></data>
+  <data name="環境變數的名稱或內容不正確" xml:space="preserve"><value>An environment variable’s name or value is invalid</value></data>
+  <data name="看不懂這個要求，kw 與 keywarden 的版本可能不同" xml:space="preserve"><value>The request was not understood. kw and keywarden may be different versions</value></data>
+  <data name="處理要求時發生錯誤（{0}）" xml:space="preserve"><value>An error occurred while handling the request ({0})</value></data>
+  <data name="「{0}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。" xml:space="preserve"><value>“{0}” (self-reported, not verified) wants to use a credential. You’ll be asked to approve it after unlocking.</value></data>
+  <data name="剪貼簿正被其他程式使用，請再試一次" xml:space="preserve"><value>Another program is using the clipboard. Try again</value></data>
+  <data name="keywarden 匯出檔或 CSV" xml:space="preserve"><value>keywarden export or CSV</value></data>
+  <data name="無法讀寫檔案：{0}" xml:space="preserve"><value>Can’t read or write the file: {0}</value></data>
+  <data name="目前的主密碼不對" xml:space="preserve"><value>The current master password is wrong</value></data>
+  <data name="無法更新系統金鑰中心，已關閉「記住這台電腦」" xml:space="preserve"><value>the system key store couldn’t be updated, so “Remember this computer” was turned off</value></data>
+  <data name="主密碼已變更，但{0}" xml:space="preserve"><value>The master password was changed, but {0}</value></data>
+  <data name="已上鎖，操作已取消" xml:space="preserve"><value>keywarden was locked, so this was cancelled</value></data>
+  <data name="已上鎖" xml:space="preserve"><value>Locked</value></data>
+  <data name="已經解鎖" xml:space="preserve"><value>Already unlocked</value></data>
+  <data name="要求使用帳密 - keywarden" xml:space="preserve"><value>Credential request - keywarden</value></data>
+  <data name="要求使用帳密" xml:space="preserve"><value>Credential request</value></data>
+  <data name="來源" xml:space="preserve"><value>From</value></data>
+  <data name="帳密" xml:space="preserve"><value>Credentials</value></data>
+  <data name="主機" xml:space="preserve"><value>Host</value></data>
+  <data name="執行" xml:space="preserve"><value>Run</value></data>
+  <data name="參數" xml:space="preserve"><value>Arguments</value></data>
+  <data name="目錄" xml:space="preserve"><value>Folder</value></data>
+  <data name="變數" xml:space="preserve"><value>Variables</value></data>
+  <data name="拒絕" xml:space="preserve"><value>Deny</value></data>
+  <data name="允許一次" xml:space="preserve"><value>Allow once</value></data>
+  <data name="允許 1 小時" xml:space="preserve"><value>Allow for 1 hour</value></data>
+  <data name="{0}（自報，未驗證）" xml:space="preserve"><value>{0} (self-reported, not verified)</value></data>
+  <data name="帳號" xml:space="preserve"><value>Account</value></data>
+  <data name="密碼" xml:space="preserve"><value>Password</value></data>
+  <data name="程式與 AI 要求使用帳密的紀錄，保留 90 天。允許過的要求可以轉成事先授權，給排程使用。" xml:space="preserve"><value>Requests from programs and AI to use credentials, kept for 90 days. An allowed request can be authorized in advance for scheduled jobs.</value></data>
+  <data name="事先授權" xml:space="preserve"><value>Authorize</value></data>
+  <data name="還沒有紀錄" xml:space="preserve"><value>No activity yet</value></data>
+  <data name="使用授權" xml:space="preserve"><value>Already authorized</value></data>
+  <data name="逾時未回應" xml:space="preserve"><value>No answer in time</value></data>
+  <data name="無法啟動" xml:space="preserve"><value>Couldn’t start</value></data>
+  <data name="，結束碼 {0}" xml:space="preserve"><value>, exit code {0}</value></data>
+  <data name="kw 命令列" xml:space="preserve"><value>kw command line</value></data>
+  <data name="來源 {0}（自報）" xml:space="preserve"><value>From {0} (self-reported)</value></data>
+  <data name="目錄 {0}" xml:space="preserve"><value>Folder {0}</value></data>
+  <data name="主機 {0}" xml:space="preserve"><value>Host {0}</value></data>
+  <data name="變數 {0}" xml:space="preserve"><value>Variables {0}</value></data>
+  <data name="之後完全相同的要求不再詢問，直到你撤銷：" xml:space="preserve"><value>Identical requests won’t be asked about again until you revoke this:</value></data>
+  <data name="比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。" xml:space="preserve"><value>Only the program path and arguments are compared, not file contents: a script is still allowed after it has been modified.</value></data>
+  <data name="上鎖時也要能執行的話，請同時開啟「記住這台電腦」。" xml:space="preserve"><value>To allow this while locked, also turn on “Remember this computer”.</value></data>
+  <data name="已授權，可在「授權」頁撤銷" xml:space="preserve"><value>Authorized. You can revoke it on the Authorizations tab</value></data>
+  <data name="全部撤銷" xml:space="preserve"><value>Revoke all</value></data>
+  <data name="完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。" xml:space="preserve"><value>Identical requests aren’t asked about again. Create lasting authorizations from the Activity tab; timed ones end when keywarden quits.</value></data>
+  <data name="撤銷" xml:space="preserve"><value>Revoke</value></data>
+  <data name="沒有授權" xml:space="preserve"><value>No authorizations</value></data>
+  <data name="帳密或環境設定已變更，目前不生效" xml:space="preserve"><value>Not in effect: the credential or environment has changed</value></data>
+  <data name="長期" xml:space="preserve"><value>Lasting</value></data>
+  <data name="到 {0:HH:mm}" xml:space="preserve"><value>Until {0:HH:mm}</value></data>
+  <data name="已撤銷，執行中的程式不受影響" xml:space="preserve"><value>Revoked. Programs already running aren’t affected</value></data>
+  <data name="撤銷所有長期授權與限時允許？之後每次都會重新詢問，排程會停在核准視窗。" xml:space="preserve"><value>Revoke all lasting and timed authorizations? Every request will be asked about again, and scheduled jobs will wait at the approval window.</value></data>
+  <data name="取消" xml:space="preserve"><value>Cancel</value></data>
+  <data name="名稱 *" xml:space="preserve"><value>Name *</value></data>
+  <data name="例如：資料庫、NP、OL" xml:space="preserve"><value>e.g. Database, NP, OL</value></data>
+  <data name="環境 *" xml:space="preserve"><value>Environment *</value></data>
+  <data name="主機名稱或網址" xml:space="preserve"><value>Host name or URL</value></data>
+  <data name="顯示" xml:space="preserve"><value>Show</value></data>
+  <data name="按住顯示密碼" xml:space="preserve"><value>Hold to show the password</value></data>
+  <data name="說明" xml:space="preserve"><value>Description</value></data>
+  <data name="AI 看得到這一欄，不要寫密碼" xml:space="preserve"><value>AI can read this field. Don’t write passwords here</value></data>
+  <data name="儲存" xml:space="preserve"><value>Save</value></data>
+  <data name="新增帳密" xml:space="preserve"><value>Add credential</value></data>
+  <data name="編輯帳密" xml:space="preserve"><value>Edit credential</value></data>
+  <data name="（無）" xml:space="preserve"><value>(none)</value></data>
+  <data name="匯出" xml:space="preserve"><value>Export</value></data>
+  <data name="加密檔（.kwx），可在另一台電腦匯入" xml:space="preserve"><value>Encrypted file (.kwx), can be imported on another computer</value></data>
+  <data name="CSV 的內容是明文，任何人打開都看得到所有密碼。用完請立即刪除，不要放進雲端硬碟或寄出。" xml:space="preserve"><value>A CSV is plain text: anyone who opens it can read every password. Delete it right after use, and don’t put it in cloud storage or send it.</value></data>
+  <data name="目前的主密碼" xml:space="preserve"><value>Current master password</value></data>
+  <data name="為這個檔案另設密碼，至少 12 字元" xml:space="preserve"><value>Set a password for this file, at least 12 characters</value></data>
+  <data name="再輸入一次檔案密碼" xml:space="preserve"><value>Repeat the file password</value></data>
+  <data name="選擇位置並匯出" xml:space="preserve"><value>Choose location and export</value></data>
+  <data name="兩次輸入的密碼不同" xml:space="preserve"><value>The passwords don’t match</value></data>
+  <data name="主密碼不對" xml:space="preserve"><value>The master password is wrong</value></data>
+  <data name="已匯出 {0} 筆到 {1}" xml:space="preserve"><value>Credentials exported: {0}, to {1}</value></data>
+  <data name="匯入" xml:space="preserve"><value>Import</value></data>
+  <data name="這個檔案的密碼" xml:space="preserve"><value>Password for this file</value></data>
+  <data name="以下項目已存在。覆蓋會換掉密碼與說明。" xml:space="preserve"><value>These already exist. Overwriting replaces the password and description.</value></data>
+  <data name="套用到其餘全部" xml:space="preserve"><value>Apply to all</value></data>
+  <data name="略過" xml:space="preserve"><value>Skip</value></data>
+  <data name="覆蓋" xml:space="preserve"><value>Overwrite</value></data>
+  <data name="新增 {0} 筆、重複 {1} 筆、錯誤 {2} 筆" xml:space="preserve"><value>New: {0}, duplicates: {1}, errors: {2}</value></data>
+  <data name="會新增環境：{0}（預設每次都要核准）" xml:space="preserve"><value>Environments to be added: {0} (approval required every time by default)</value></data>
+  <data name="已新增 {0} 筆、覆蓋 {1} 筆" xml:space="preserve"><value>Added: {0}, overwritten: {1}</value></data>
+  <data name="{0}。{1} 是明文，請記得刪除" xml:space="preserve"><value>{0}. {1} is plain text; remember to delete it</value></data>
+  <data name="外觀" xml:space="preserve"><value>Appearance</value></data>
+  <data name="語言" xml:space="preserve"><value>Language</value></data>
+  <data name="跟隨系統" xml:space="preserve"><value>Use system</value></data>
+  <data name="淺色" xml:space="preserve"><value>Light</value></data>
+  <data name="深色" xml:space="preserve"><value>Dark</value></data>
+  <data name="解鎖與上鎖" xml:space="preserve"><value>Locking</value></data>
+  <data name="閒置幾分鐘後上鎖" xml:space="preserve"><value>Lock after this many idle minutes</value></data>
+  <data name="開機時啟動，並縮在系統匣" xml:space="preserve"><value>Start at sign-in, minimized to the tray</value></data>
+  <data name="環境" xml:space="preserve"><value>Environment</value></data>
+  <data name="「每次都要核准」適合正式環境：之後讓程式或 AI 使用帳密時，不能限時允許或事先授權。" xml:space="preserve"><value>“Always ask” suits production: programs and AI can’t be allowed for a period or authorized in advance.</value></data>
+  <data name="環境名稱" xml:space="preserve"><value>Environment name</value></data>
+  <data name="每次都要核准" xml:space="preserve"><value>Always ask</value></data>
+  <data name="刪除" xml:space="preserve"><value>Delete</value></data>
+  <data name="＋ 新增環境" xml:space="preserve"><value>+ Add environment</value></data>
+  <data name="顯示為「{0}」" xml:space="preserve"><value>Shown as “{0}”</value></data>
+  <data name="變更主密碼" xml:space="preserve"><value>Change master password</value></data>
+  <data name="變更後會刪除仍可用舊密碼開啟的自動備份。先前匯出的檔案不受影響。" xml:space="preserve"><value>Automatic backups that still open with the old password will be deleted. Files you exported earlier aren’t affected.</value></data>
+  <data name="新的主密碼，至少 12 字元" xml:space="preserve"><value>New master password, at least 12 characters</value></data>
+  <data name="再輸入一次新的主密碼" xml:space="preserve"><value>Repeat the new master password</value></data>
+  <data name="從自動備份還原" xml:space="preserve"><value>Restore from an automatic backup</value></data>
+  <data name="每次儲存前會自動備份，保留最近 5 份。" xml:space="preserve"><value>A backup is made before every save. The latest 5 are kept.</value></data>
+  <data name="還原" xml:space="preserve"><value>Restore</value></data>
+  <data name="紅" xml:space="preserve"><value>Red</value></data>
+  <data name="橘" xml:space="preserve"><value>Orange</value></data>
+  <data name="綠" xml:space="preserve"><value>Green</value></data>
+  <data name="藍" xml:space="preserve"><value>Blue</value></data>
+  <data name="紫" xml:space="preserve"><value>Purple</value></data>
+  <data name="灰" xml:space="preserve"><value>Gray</value></data>
+  <data name="自訂" xml:space="preserve"><value>Custom</value></data>
+  <data name="已記住這台電腦：按一下就能解鎖，不必輸入主密碼。" xml:space="preserve"><value>This computer is remembered: unlock with one click, without the master password.</value></data>
+  <data name="目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。" xml:space="preserve"><value>The master password is required for every unlock. You can store the unlock key in Credential Manager or the keychain to unlock with one click.</value></data>
+  <data name="不再記住這台電腦" xml:space="preserve"><value>Forget this computer</value></data>
+  <data name="記住這台電腦" xml:space="preserve"><value>Remember this computer</value></data>
+  <data name="沒有權限變更這項設定" xml:space="preserve"><value>You don’t have permission to change this setting</value></data>
+  <data name="解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。" xml:space="preserve"><value>The unlock key will be stored in Credential Manager or the keychain, so you can unlock without the master password.</value></data>
+  <data name="代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。" xml:space="preserve"><value>The trade-off: malware running under your account could get the key and read every credential.</value></data>
+  <data name="已記住這台電腦" xml:space="preserve"><value>This computer is now remembered</value></data>
+  <data name="已刪除系統中的金鑰" xml:space="preserve"><value>The key was deleted from the system</value></data>
+  <data name="環境已儲存" xml:space="preserve"><value>Environment saved</value></data>
+  <data name="環境已刪除" xml:space="preserve"><value>Environment deleted</value></data>
+  <data name="主密碼已變更" xml:space="preserve"><value>Master password changed</value></data>
+  <data name="還原到 {0:yyyy-MM-dd HH:mm:ss} 之前的內容？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。" xml:space="preserve"><value>Restore the contents from before {0:yyyy-MM-dd HH:mm:ss}? The current file is renamed and kept. You’ll need to unlock again and recreate authorizations.</value></data>
+  <data name="主密碼" xml:space="preserve"><value>Master password</value></data>
+  <data name="再輸入一次主密碼" xml:space="preserve"><value>Repeat the master password</value></data>
+  <data name="改用主密碼" xml:space="preserve"><value>Use the master password</value></data>
+  <data name="檔案損壞？從備份還原" xml:space="preserve"><value>File damaged? Restore a backup</value></data>
+  <data name="會用選擇的備份取代目前的保管檔。目前的檔案會改名保留，不會刪除。" xml:space="preserve"><value>The selected backup replaces the current vault file, which is renamed and kept, not deleted.</value></data>
+  <data name="還原這份備份" xml:space="preserve"><value>Restore this backup</value></data>
+  <data name="不還原，建立新的保管檔" xml:space="preserve"><value>Create a new vault instead</value></data>
+  <data name="建立保管檔" xml:space="preserve"><value>Create your vault</value></data>
+  <data name="設定主密碼，至少 12 字元。忘記主密碼就無法救回資料，沒有其他辦法，請另外妥善保存。" xml:space="preserve"><value>Set a master password of at least 12 characters. If you forget it, your data can’t be recovered in any way, so keep a copy somewhere safe.</value></data>
+  <data name="建立" xml:space="preserve"><value>Create</value></data>
+  <data name="keywarden 已上鎖" xml:space="preserve"><value>keywarden is locked</value></data>
+  <data name="輸入主密碼解鎖。" xml:space="preserve"><value>Enter the master password to unlock.</value></data>
+  <data name="解鎖" xml:space="preserve"><value>Unlock</value></data>
+  <data name="這台電腦已記住金鑰。" xml:space="preserve"><value>This computer remembers the key.</value></data>
+  <data name="找不到保管檔，但有備份" xml:space="preserve"><value>Vault file missing, but there are backups</value></data>
+  <data name="保管檔可能被移動或刪除。建議先從備份還原。" xml:space="preserve"><value>The vault file may have been moved or deleted. Restoring a backup first is recommended.</value></data>
+  <data name="無法使用這台電腦記住的金鑰，請輸入主密碼" xml:space="preserve"><value>The remembered key can’t be used. Enter the master password</value></data>
+  <data name="匯出備份" xml:space="preserve"><value>Export a backup</value></data>
+  <data name="知道了" xml:space="preserve"><value>Got it</value></data>
+  <data name="加入帳密後，請匯出一份加密備份，和主密碼分開放在別的地方。" xml:space="preserve"><value>After adding credentials, export an encrypted backup and keep it somewhere else, apart from the master password.</value></data>
+  <data name="＋ 新增" xml:space="preserve"><value>+ Add</value></data>
+  <data name="搜尋名稱、主機、帳號、說明" xml:space="preserve"><value>Search name, host, account, description</value></data>
+  <data name="名稱" xml:space="preserve"><value>Name</value></data>
+  <data name="複製" xml:space="preserve"><value>Copy</value></data>
+  <data name="複製主機" xml:space="preserve"><value>Copy host</value></data>
+  <data name="複製帳號" xml:space="preserve"><value>Copy account</value></data>
+  <data name="複製密碼" xml:space="preserve"><value>Copy password</value></data>
+  <data name="編輯" xml:space="preserve"><value>Edit</value></data>
+  <data name="沒有符合的帳密" xml:space="preserve"><value>No matching credentials</value></data>
+  <data name="還沒有帳密" xml:space="preserve"><value>No credentials yet</value></data>
+  <data name="新增第一筆" xml:space="preserve"><value>Add the first one</value></data>
+  <data name="從檔案匯入" xml:space="preserve"><value>Import from a file</value></data>
+  <data name="使用紀錄" xml:space="preserve"><value>Activity</value></data>
+  <data name="授權" xml:space="preserve"><value>Authorizations</value></data>
+  <data name="設定" xml:space="preserve"><value>Settings</value></data>
+  <data name="全部" xml:space="preserve"><value>All</value></data>
+  <data name="已複製主機" xml:space="preserve"><value>Host copied</value></data>
+  <data name="已複製帳號" xml:space="preserve"><value>Account copied</value></data>
+  <data name="已複製密碼，30 秒後清空剪貼簿" xml:space="preserve"><value>Password copied. The clipboard will be cleared in 30 seconds</value></data>
+  <data name="已儲存" xml:space="preserve"><value>Saved</value></data>
+  <data name="刪除「{0}」？" xml:space="preserve"><value>Delete “{0}”?</value></data>
+  <data name="已刪除" xml:space="preserve"><value>Deleted</value></data>
+  <data name="keywarden 沒有執行，請先開啟" xml:space="preserve"><value>keywarden is not running. Start it first</value></data>
+  <data name="keywarden 由其他使用者或不同權限執行，無法連線" xml:space="preserve"><value>keywarden is running as another user or with different privileges, so kw can’t connect</value></data>
+  <data name="{0}，kw 與 keywarden 的版本可能不同" xml:space="preserve"><value>{0}; kw and keywarden may be different versions</value></data>
+  <data name="keywarden 中途結束，連線已中斷" xml:space="preserve"><value>keywarden quit and the connection was lost</value></data>
+  <data name="--env 後面要接環境名稱" xml:space="preserve"><value>--env needs an environment name</value></data>
+  <data name="多餘的參數：{0}" xml:space="preserve"><value>Unexpected argument: {0}</value></data>
+  <data name="沒有這個指令：{0}" xml:space="preserve"><value>Unknown command: {0}</value></data>
+  <data name="帳密與程式之間要有 --" xml:space="preserve"><value>Put -- between the credential and the program</value></data>
+  <data name="沒有指定帳密" xml:space="preserve"><value>No credential was specified</value></data>
+  <data name="-- 後面沒有指定程式" xml:space="preserve"><value>No program was specified after --</value></data>
+  <data name="--set 的格式是 變數=欄位" xml:space="preserve"><value>--set takes VARIABLE=field</value></data>
+  <data name="變數重複：{0}" xml:space="preserve"><value>Duplicate variable: {0}</value></data>
+  <data name="用法：" xml:space="preserve"><value>Usage:</value></data>
+  <data name="kw list [--env 環境]" xml:space="preserve"><value>kw list [--env ENVIRONMENT]</value></data>
+  <data name="kw run 帳密 [--set 變數=欄位]... -- 程式 [參數]..." xml:space="preserve"><value>kw run CREDENTIAL [--set VARIABLE=field]... -- PROGRAM [ARGUMENT]...</value></data>
+  <data name="帳密是「名稱/環境」或 kw list 顯示的識別碼。欄位是 host、account、password。" xml:space="preserve"><value>CREDENTIAL is name/environment or an id from kw list. A field is host, account or password.</value></data>
+  <data name="沒有 --set 時放入 KW_HOST、KW_ACCOUNT、KW_PASSWORD 三個環境變數。" xml:space="preserve"><value>Without --set, the variables KW_HOST, KW_ACCOUNT and KW_PASSWORD are set.</value></data>
+  <data name="kw 自己的結束碼：" xml:space="preserve"><value>Exit codes from kw itself:</value></data>
+  <data name="用法錯誤" xml:space="preserve"><value>Incorrect usage</value></data>
+  <data name="keywarden 沒有執行" xml:space="preserve"><value>keywarden is not running</value></data>
+  <data name="找不到或不只一筆" xml:space="preserve"><value>Not found, or more than one match</value></data>
+  <data name="要求無效或無法啟動" xml:space="preserve"><value>Invalid request, or couldn’t start</value></data>
+  <data name="其他結束碼來自目標程式。" xml:space="preserve"><value>Other exit codes come from the program itself.</value></data>
+  <data name="沒有帳密" xml:space="preserve"><value>No credentials</value></data>
+  <data name="識別碼" xml:space="preserve"><value>ID</value></data>
+  <data name="名稱/環境" xml:space="preserve"><value>Name/Environment</value></data>
+  <data name="結束碼 {0}" xml:space="preserve"><value>Exit code {0}</value></data>
+  <data name="收到不認得的回應" xml:space="preserve"><value>Unrecognized response</value></data>
+  <data name="[已截斷：共 {0:N0} bytes，只顯示前 {1:N0}]" xml:space="preserve"><value>[Truncated: {0:N0} bytes in total, showing the first {1:N0}]</value></data>
+  <data name="已允許一次" xml:space="preserve"><value>Allowed once</value></data>
+  <data name="已允許 1 小時" xml:space="preserve"><value>Allowed for 1 hour</value></data>
+  <data name="已拒絕" xml:space="preserve"><value>Denied</value></data>
+  <data name="使用者拒絕" xml:space="preserve"><value>Denied by the user</value></data>
 </root>

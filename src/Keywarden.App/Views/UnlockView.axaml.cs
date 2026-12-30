@@ -32,10 +32,10 @@ public sealed partial class UnlockView : UserControl
         _mode = mode;
         (Heading.Text, Message.Text, SubmitButton.Content) = mode switch
         {
-            Mode.Create => ("建立保管檔", "設定主密碼，至少 12 字元。忘記主密碼就無法救回資料，沒有其他辦法，請另外妥善保存。", "建立"),
-            Mode.Password => ("keywarden 已上鎖", "輸入主密碼解鎖。", "解鎖"),
-            Mode.Remembered => ("keywarden 已上鎖", "這台電腦已記住金鑰。", "解鎖"),
-            _ => ("找不到保管檔，但有備份", "保管檔可能被移動或刪除。建議先從備份還原。", ""),
+            Mode.Create => (T("建立保管檔"), T("設定主密碼，至少 12 字元。忘記主密碼就無法救回資料，沒有其他辦法，請另外妥善保存。"), T("建立")),
+            Mode.Password => (T("keywarden 已上鎖"), T("輸入主密碼解鎖。"), T("解鎖")),
+            Mode.Remembered => (T("keywarden 已上鎖"), T("這台電腦已記住金鑰。"), T("解鎖")),
+            _ => (T("找不到保管檔，但有備份"), T("保管檔可能被移動或刪除。建議先從備份還原。"), ""),
         };
         PasswordPanel.IsVisible = mode is Mode.Create or Mode.Password;
         RepeatInput.IsVisible = mode == Mode.Create;
@@ -55,7 +55,7 @@ public sealed partial class UnlockView : UserControl
     async void OnSubmit(object? sender, RoutedEventArgs e)
     {
         var password = PasswordInput.Text ?? "";
-        if (_mode == Mode.Create && password != (RepeatInput.Text ?? "")) { ShowError("兩次輸入的密碼不同"); return; }
+        if (_mode == Mode.Create && password != (RepeatInput.Text ?? "")) { ShowError(T("兩次輸入的密碼不同")); return; }
         ClearInputs();
         ShowError(null);
         IsEnabled = false;
@@ -67,7 +67,7 @@ public sealed partial class UnlockView : UserControl
                 case Mode.Password: await _vault.UnlockAsync(password); break;
                 case Mode.Remembered when !await _vault.TryUnlockRememberedAsync():
                     SetMode(Mode.Password);
-                    ShowError("無法使用這台電腦記住的金鑰，請輸入主密碼");
+                    ShowError(T("無法使用這台電腦記住的金鑰，請輸入主密碼"));
                     break;
             }
         }

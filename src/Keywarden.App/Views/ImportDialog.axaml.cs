@@ -2,16 +2,17 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Keywarden.Core;
 using Keywarden.Core.Transfer;
 
 namespace Keywarden.App.Views;
 
-public sealed class ConflictRow(ImportConflict conflict) : INotifyPropertyChanged
+public sealed class ConflictRow(ImportConflict conflict, string environment) : INotifyPropertyChanged
 {
     int _choice;
     public event PropertyChangedEventHandler? PropertyChanged;
     public int Line => conflict.Incoming.Line;
-    public string Label => $"{conflict.Existing.Name}／{conflict.Existing.Environment}／{conflict.Existing.Host}／{conflict.Existing.Account}";
+    public string Label => string.Join(" / ", conflict.Existing.Name, environment, conflict.Existing.Host, conflict.Existing.Account);
     public ConflictChoice Choice => (ConflictChoice)_choice;
 
     /// <summary>順序與 <see cref="ConflictChoice"/> 相同；清單重建時 ComboBox 會送來 -1，忽略它。</summary>
@@ -78,10 +79,12 @@ public sealed partial class ImportDialog : DialogWindow
 
     void Preview(ImportSource source)
     {
-        _plan = ImportPlan.Build(_services.Vault.Data!, source);
-        _conflicts = [.. _plan.Conflicts.Select(c => new ConflictRow(c))];
-        SummaryText.Text = $"新增 {_plan.New.Length} 筆、重複 {_plan.Conflicts.Length} 筆、錯誤 {_plan.Errors.Length} 筆";
-        EnvironmentText.Text = $"會新增環境：{string.Join("、", _plan.NewEnvironments.Select(e => e.Name))}（預設每次都要核准）";
+        var data = _services.Vault.Data!;
+        _plan = ImportPlan.Build(data, source);
+        string[] names = [.. data.EnvironmentNames, .. _plan.NewEnvironments.Select(e => e.Name)];
+        _conflicts = [.. _plan.Conflicts.Select(c => new ConflictRow(c, EnvironmentNames.Full(c.Existing.Environment, names)))];
+        SummaryText.Text = T("新增 {0} 筆、重複 {1} 筆、錯誤 {2} 筆", _plan.New.Length, _plan.Conflicts.Length, _plan.Errors.Length);
+        EnvironmentText.Text = T("會新增環境：{0}（預設每次都要核准）", string.Join(T("、"), _plan.NewEnvironments.Select(e => EnvironmentNames.Full(e.Name, names))));
         EnvironmentText.IsVisible = _plan.NewEnvironments.Length > 0;
         ErrorList.Text = string.Join("\n", _plan.Errors);
         ErrorList.IsVisible = _plan.Errors.Length > 0;
@@ -104,8 +107,8 @@ public sealed partial class ImportDialog : DialogWindow
         {
             _services.Vault.Save(plan.Apply(data, _conflicts.ToDictionary(c => c.Line, c => c.Choice)));
             var overwritten = _conflicts.Count(c => c.Choice == ConflictChoice.Overwrite);
-            var message = $"已新增 {plan.New.Length} 筆、覆蓋 {overwritten} 筆";
-            Close(_encrypted ? message : $"{message}。{Path.GetFileName(_path)} 是明文，請記得刪除");
+            var message = T("已新增 {0} 筆、覆蓋 {1} 筆", plan.New.Length, overwritten);
+            Close(_encrypted ? message : T("{0}。{1} 是明文，請記得刪除", message, Path.GetFileName(_path)));
         }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
     }

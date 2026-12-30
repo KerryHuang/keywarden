@@ -2,21 +2,23 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using Keywarden.Core;
 using Keywarden.Core.Vault;
 
 namespace Keywarden.App.Views;
 
 public sealed partial class VaultView : UserControl
 {
-    const string All = "全部";
     readonly Services _services;
     EntryRow? _revealed;
+    string? _environment; // 篩選中的環境原名；null 表示全部
 
     internal SettingsView Settings { get; }
     internal AuditView Audit { get; }
     internal AuthorizationView Authorizations { get; }
 
-    public VaultView(Services services)
+    /// <param name="tab">一開始顯示哪一頁。</param>
+    public VaultView(Services services, int tab = 0)
     {
         _services = services;
         InitializeComponent();
@@ -29,17 +31,19 @@ public sealed partial class VaultView : UserControl
         AddHandler(PointerReleasedEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
         AddHandler(PointerCaptureLostEvent, (_, _) => HideRevealed(), RoutingStrategies.Bubble | RoutingStrategies.Direct, true);
         RefreshAll();
+        Tabs.SelectedIndex = tab;
     }
 
-    VaultData Data => _services.Vault.Data ?? throw new InvalidOperationException("已上鎖");
+    VaultData Data => _services.Vault.Data ?? throw new InvalidOperationException(T("已上鎖"));
     Window Owner => (Window)TopLevel.GetTopLevel(this)!;
 
     void RefreshAll()
     {
-        var selected = EnvironmentFilter.SelectedItem as string;
-        string[] names = [All, .. Data.Environments.Select(e => e.Name)];
-        EnvironmentFilter.ItemsSource = names;
-        EnvironmentFilter.SelectedItem = names.Contains(selected) ? selected : All;
+        var names = Data.EnvironmentNames;
+        var selected = names.ToList().IndexOf(_environment ?? "") + 1; // 第 0 項是「全部」，找不到也回到它
+        EnvironmentFilter.ItemsSource = names.Select(n => EnvironmentNames.Display(n, names)).Prepend(T("全部")).ToList();
+        EnvironmentFilter.SelectedIndex = selected;
+        _environment = selected == 0 ? null : names[selected - 1];
         RefreshList();
     }
 
@@ -47,15 +51,20 @@ public sealed partial class VaultView : UserControl
     {
         HideRevealed();
         var order = Data.Environments.Select((e, i) => (e, i)).ToDictionary(x => x.e.Name, x => x);
-        var environment = EnvironmentFilter.SelectedItem as string;
-        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", environment == All ? null : environment)
+        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", _environment)
             .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => order[e.Environment].i).ThenBy(e => e.Host, StringComparer.OrdinalIgnoreCase)
-            .Select(e => new EntryRow(e, order[e.Environment].e.Color)).ToList();
+            .Select(e => new EntryRow(e, EnvironmentNames.Display(e.Environment, Data.EnvironmentNames), order[e.Environment].e.Color)).ToList();
         EmptyPanel.IsVisible = Data.Entries.IsEmpty;
         NoMatchText.IsVisible = !Data.Entries.IsEmpty && EntryList.ItemCount == 0;
     }
 
-    void OnFilterChanged(object? sender, RoutedEventArgs e) { if (_services.Vault.Data is not null) RefreshList(); }
+    void OnFilterChanged(object? sender, RoutedEventArgs e)
+    {
+        // 更換選項時會先送來 -1，等選好再更新
+        if (_services.Vault.Data is not { } data || EnvironmentFilter.SelectedIndex < 0) return;
+        _environment = EnvironmentFilter.SelectedIndex == 0 ? null : data.Environments[EnvironmentFilter.SelectedIndex - 1].Name;
+        RefreshList();
+    }
 
     void OnRevealPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -72,9 +81,9 @@ public sealed partial class VaultView : UserControl
 
     static CredentialEntry Entry(object? sender) => ((EntryRow)((Control)sender!).DataContext!).Entry;
 
-    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Host), "已複製主機");
-    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Account), "已複製帳號");
-    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopySecretAsync(Entry(sender).Password), "已複製密碼，30 秒後清空剪貼簿");
+    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Host), T("已複製主機"));
+    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Account), T("已複製帳號"));
+    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopySecretAsync(Entry(sender).Password), T("已複製密碼，30 秒後清空剪貼簿"));
 
     async void Copy(Task copy, string done)
     {
@@ -87,14 +96,14 @@ public sealed partial class VaultView : UserControl
 
     async void Edit(CredentialEntry? entry)
     {
-        if (await new EntryEditor(_services, entry, EnvironmentFilter.SelectedItem as string).ShowDialog<bool>(Owner)) Changed("已儲存");
+        if (await new EntryEditor(_services, entry, _environment).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
     }
 
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         var entry = Entry(sender);
-        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, $"刪除「{entry.Name}／{entry.Environment}／{entry.Account}」？", "刪除") || _services.Vault.Data is null) return;
-        try { _services.Vault.Save(Data.Remove(entry.Id)); Changed("已刪除"); }
+        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _services.Vault.Data is null) return;
+        try { _services.Vault.Save(Data.Remove(entry.Id)); Changed(T("已刪除")); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
     }
 

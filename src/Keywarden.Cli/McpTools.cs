@@ -12,39 +12,44 @@ sealed class McpTools
 {
     const int MaxOutput = 100_000;
 
-    [McpServerTool(Name = "list_credentials", ReadOnly = true), Description("列出 keywarden 保管的帳密，只有識別碼、名稱、環境、主機與說明。不提供帳號與密碼，也沒有其他工具可以取得。")]
-    public static async Task<CallToolResult> List([Description("只列這個環境，例如 Staging；省略則全部")] string? environment = null, CancellationToken cancel = default) =>
-        await BrokerClient.SendAsync(new ListCredentials(environment), _ => Task.CompletedTask, cancel) switch
+    // 工具說明是給 AI 看的，固定用英文；回傳的訊息跟著使用者的語言設定
+    [McpServerTool(Name = "list_credentials", ReadOnly = true), Description("Lists the credentials kept in keywarden: id, name, environment, host and description only. Accounts and passwords are not included, and no other tool returns them.")]
+    public static async Task<CallToolResult> List([Description("Only list this environment, e.g. Staging. Omit for all.")] string? environment = null, CancellationToken cancel = default)
+    {
+        BrokerClient.UseLanguageSetting();
+        return await BrokerClient.SendAsync(new ListCredentials(environment), _ => Task.CompletedTask, cancel) switch
         {
             CredentialList list => Result(Listing.Format(list.Items)),
             var other => Error(other),
         };
+    }
 
     [McpServerTool(Name = "run_with_credential", Destructive = true), Description("""
-        用指定的帳密執行一個程式，帳密以環境變數交給它。使用者會在 keywarden 視窗看到完整指令並決定是否核准，可能要等上兩分鐘；被拒絕時不要重複要求。
-        直接執行程式，不經過 shell：不能用管線、重新導向或 $變數，也不要把密碼變數展開到參數裡。輸出中的密碼會被遮蔽。
+        Runs a program with a credential, which is passed to it in environment variables. The user sees the full command in a keywarden window and decides whether to allow it, which can take up to two minutes. If it is denied, do not ask again.
+        The program is started directly, without a shell: no pipes, redirection or $variables, and do not expand the password variable into the arguments. Passwords in the output are redacted.
         """)]
     public static async Task<CallToolResult> Run(McpServer server,
-        [Description("「名稱/環境」或 list_credentials 的識別碼")] string credential,
-        [Description("程式名稱（從 PATH 尋找）或路徑")] string executable,
-        [Description("參數，每個元素一個")] string[]? arguments = null,
-        [Description("工作目錄的絕對路徑；省略則用 MCP server 的目錄")] string? workingDirectory = null,
-        [Description("環境變數名稱對應欄位（host、account、password），例如 {\"DB_PASSWORD\":\"password\"}；省略則放入 KW_HOST、KW_ACCOUNT、KW_PASSWORD")] Dictionary<string, string>? variables = null,
+        [Description("\"name/environment\" or the id from list_credentials")] string credential,
+        [Description("Program name (searched in PATH) or path")] string executable,
+        [Description("Arguments, one per element")] string[]? arguments = null,
+        [Description("Absolute path of the working directory. Defaults to the MCP server's directory.")] string? workingDirectory = null,
+        [Description("Environment variable name to field (host, account, password), e.g. {\"DB_PASSWORD\":\"password\"}. Defaults to KW_HOST, KW_ACCOUNT and KW_PASSWORD.")] Dictionary<string, string>? variables = null,
         CancellationToken cancel = default)
     {
+        BrokerClient.UseLanguageSetting();
         var (stdout, stderr) = (new Capture(), new Capture());
         var command = BrokerClient.Command(credential, executable, arguments ?? [], workingDirectory ?? Environment.CurrentDirectory,
-            variables is { Count: > 0 } ? variables : CommandLine.DefaultVariables, $"{server.ClientInfo?.Name ?? "未具名"}（MCP）");
+            variables is { Count: > 0 } ? variables : CommandLine.DefaultVariables, $"{server.ClientInfo?.Name ?? "unnamed"} (MCP)");
         var reply = await BrokerClient.SendAsync(command, part => { (part.Error ? stderr : stdout).Add(part.Data); return Task.CompletedTask; }, cancel);
         if (reply is not Exited exited) return Error(reply);
-        var text = new StringBuilder($"結束碼 {exited.Code}");
+        var text = new StringBuilder(T("結束碼 {0}", exited.Code));
         if (stdout.Any) text.Append("\n\n[stdout]\n").Append(stdout);
         if (stderr.Any) text.Append("\n\n[stderr]\n").Append(stderr);
         return Result(text.ToString());
     }
 
     static CallToolResult Result(string text, bool error = false) => new() { Content = [new TextContentBlock { Text = text }], IsError = error };
-    static CallToolResult Error(ServerMessage message) => Result(message is Failed failed ? failed.Message : "收到不認得的回應", true);
+    static CallToolResult Error(ServerMessage message) => Result(message is Failed failed ? failed.Message : T("收到不認得的回應"), true);
 
     /// <summary>只留前 100 KB，後面照收但丟棄，讓程式能跑完。</summary>
     sealed class Capture
@@ -59,7 +64,7 @@ sealed class McpTools
             _kept.Write(data, 0, (int)Math.Min(data.Length, MaxOutput - _kept.Length));
         }
 
-        public override string ToString() => Decode(_kept.ToArray()) + (_total > _kept.Length ? $"\n[已截斷：共 {_total:N0} bytes，只顯示前 {_kept.Length:N0}]" : "");
+        public override string ToString() => Decode(_kept.ToArray()) + (_total > _kept.Length ? "\n" + T("[已截斷：共 {0:N0} bytes，只顯示前 {1:N0}]", _total, _kept.Length) : "");
     }
 
     /// <summary>先當 UTF-8；不是的話，Windows 上改用系統的 OEM 編碼（例如 cp950）。</summary>

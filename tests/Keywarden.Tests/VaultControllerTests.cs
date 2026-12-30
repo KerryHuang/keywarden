@@ -199,6 +199,7 @@ public sealed class VaultControllerTests : IDisposable
     public async Task 設定寫不進去時不留下金鑰()
     {
         await Unlocked();
+        File.Delete(_f.Dir["home/settings.json"]);
         Directory.CreateDirectory(_f.Dir["home/settings.json"]);
         await Assert.ThrowsAnyAsync<Exception>(() => V.SetRememberAsync(true));
         Assert.Null(_f.Keys.Key);

@@ -1,17 +1,26 @@
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Keywarden.App;
 using Keywarden.App.Views;
+using Keywarden.Core;
 
 namespace Keywarden.Tests;
 
 /// <summary>設 KEYWARDEN_SCREENSHOTS 為目錄時輸出各畫面，供人檢查版面。</summary>
+[Collection(LanguageCollection.Name)]
 public sealed class Screenshots : IDisposable
 {
     readonly AppFixture _a = new();
-    public void Dispose() => _a.Dispose();
+    public void Dispose()
+    {
+        _a.Dispose();
+        Lang.Use(Language.Chinese, CultureInfo.InvariantCulture);
+        Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+    }
 
     static void Shot(Window w, string name)
     {
@@ -19,11 +28,14 @@ public sealed class Screenshots : IDisposable
         w.CaptureRenderedFrame()!.Save(Path.Combine(Environment.GetEnvironmentVariable("KEYWARDEN_SCREENSHOTS")!, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
-    [AvaloniaTheory, InlineData("light"), InlineData("dark")]
-    public async Task 輸出各畫面(string theme)
+    [AvaloniaTheory, InlineData("light", "zh"), InlineData("dark", "zh"), InlineData("light", "en"), InlineData("dark", "en")]
+    public async Task 輸出各畫面(string color, string language)
     {
         Assert.SkipWhen(Environment.GetEnvironmentVariable("KEYWARDEN_SCREENSHOTS") is null, "沒有指定輸出目錄");
-        Avalonia.Application.Current!.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        var theme = $"{language}-{color}";
+        var settings = new Settings(Theme: color == "dark" ? Core.Theme.Dark : Core.Theme.Light, Language: language == "en" ? Language.English : Language.Chinese);
+        _a.F.Settings.Save(settings);
+        Appearance.Apply(settings);
         _a.Show();
         Shot(_a.Window, $"{theme}-create");
         _a.Window.CloseForExit();
@@ -31,7 +43,7 @@ public sealed class Screenshots : IDisposable
         var v = await _a.ShowUnlocked(_a.F.Entry("資料庫", "PRD", "sql-prd-01.example.internal", "app_rw", description: "主系統正式庫，唯讀請改用 app_reader"), _a.F.Entry(account: "app_reader"),
             _a.F.Entry("NP", "Dev", "https://np.example/login", "tester"), _a.F.Entry("OL", "PRD", "", "svc_ol", ""));
         Shot(_a.Window, $"{theme}-list");
-        Ui.Click(Ui.Button(v.EntryList, "編輯"));
+        Ui.Click(Ui.Button(v.EntryList, Lang.T("編輯")));
         Shot(Ui.Dialog<EntryEditor>(_a.Window), $"{theme}-editor");
         Ui.Dialog<EntryEditor>(_a.Window).Close();
         Ui.Click(v.ExportButton);
@@ -44,19 +56,20 @@ public sealed class Screenshots : IDisposable
         Ui.Dialog<ImportDialog>(_a.Window).Close();
         var use = Keywarden.Core.Broker.UseRequest.For(_a.Vault.Data!.Entries[1], @"C:\Program Files\dotnet\dotnet.exe", ["run", "--project", "Report", "--title", "月 報"], @"C:\Work\demo", new Dictionary<string, string> { ["DB_USER"] = "account", ["DB_PASSWORD"] = "password" });
         await _a.Vault.AuditAsync(s => s.AppendAudit(new(_a.F.Time.GetUtcNow(), "Claude Code", use, Keywarden.Core.Broker.UseOutcome.Allowed, 0)));
-        await _a.Vault.AuditAsync(s => s.AppendAudit(new(_a.F.Time.GetUtcNow(), "排程", use with { Environment = "PRD" }, Keywarden.Core.Broker.UseOutcome.Denied, null)));
+        await _a.Vault.AuditAsync(s => s.AppendAudit(new(_a.F.Time.GetUtcNow(), "kw", use with { Environment = "PRD" }, Keywarden.Core.Broker.UseOutcome.Denied, null)));
         v.Tabs.SelectedIndex = 1;
         Shot(_a.Window, $"{theme}-audit");
         _a.Vault.Save(_a.Vault.Data!.Authorize(use, default));
         v.Tabs.SelectedIndex = 2;
         Shot(_a.Window, $"{theme}-authorizations");
-        var approval = new ApprovalWindow(new("Claude Code", use, true), _a.F.Time);
+        var approval = new ApprovalWindow(new("Claude Code", use, true, ["PRD", "Staging", "Dev"]), _a.F.Time);
         _ = approval.AskAsync(default);
         Dispatcher.UIThread.RunJobs();
         _a.F.Time.Advance(TimeSpan.FromSeconds(1.1));
         Shot(approval, $"{theme}-approval");
         approval.Close();
         v.Tabs.SelectedIndex = 3;
+        _a.Window.Height = 1300;
         Shot(_a.Window, $"{theme}-settings");
     }
 }

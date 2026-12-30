@@ -33,9 +33,9 @@ public sealed partial class ExportDialog : DialogWindow
             if (!csv)
             {
                 PasswordRule.Check(password);
-                if (password != (FileRepeatInput.Text ?? "")) { ShowError("兩次輸入的密碼不同"); return; }
+                if (password != (FileRepeatInput.Text ?? "")) { ShowError(T("兩次輸入的密碼不同")); return; }
             }
-            if (!await _services.Vault.VerifyPasswordAsync(MasterInput.Text ?? "")) { ShowError("主密碼不對"); return; }
+            if (!await _services.Vault.VerifyPasswordAsync(MasterInput.Text ?? "")) { ShowError(T("主密碼不對")); return; }
             if (IsClosed) return;
             var name = $"keywarden-{_services.Time.GetLocalNow():yyyyMMdd}" + (csv ? ".csv" : ".kwx");
             // 選位置的期間可能自動上鎖
@@ -49,7 +49,7 @@ public sealed partial class ExportDialog : DialogWindow
                 return true;
             });
             if (!written) return;
-            Close($"已匯出 {data.Entries.Length} 筆到 {path}");
+            Close(T("已匯出 {0} 筆到 {1}", data.Entries.Length, path));
         }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
         finally { IsEnabled = true; }

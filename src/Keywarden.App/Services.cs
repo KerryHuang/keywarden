@@ -24,7 +24,7 @@ sealed class SystemFilePicker : IFilePicker
     public async Task<string?> OpenAsync(TopLevel owner) =>
         (await owner.StorageProvider.OpenFilePickerAsync(new()
         {
-            FileTypeFilter = [new("keywarden 匯出檔或 CSV") { Patterns = ["*.kwx", "*.csv"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new(T("keywarden 匯出檔或 CSV")) { Patterns = ["*.kwx", "*.csv"] }, FilePickerFileTypes.All],
         })).FirstOrDefault()?.TryGetLocalPath();
 }
 
@@ -36,7 +36,7 @@ static class UserError
         text = e switch
         {
             VaultRuleException or SealedFileException or ImportFormatException or KeyStoreException or ClipboardBusyException => e.Message,
-            IOException or UnauthorizedAccessException => $"無法讀寫檔案：{e.Message}",
+            IOException or UnauthorizedAccessException => T("無法讀寫檔案：{0}", e.Message),
             _ => "",
         };
         return text.Length > 0;

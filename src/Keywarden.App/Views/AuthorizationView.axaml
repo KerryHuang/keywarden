@@ -1,9 +1,9 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
              xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.AuthorizationView">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <Button x:Name="RevokeAllButton" DockPanel.Dock="Right" Content="全部撤銷" Click="OnRevokeAll" />
-      <TextBlock Classes="hint" VerticalAlignment="Center" Text="完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。" />
+      <Button x:Name="RevokeAllButton" DockPanel.Dock="Right" Content="{l:T '全部撤銷'}" Click="OnRevokeAll" />
+      <TextBlock Classes="hint" VerticalAlignment="Center" Text="{l:T '完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。'}" />
     </DockPanel>
     <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" />
     <Panel>
@@ -28,12 +28,12 @@
                 <TextBlock Text="{Binding Command}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Command}" />
                 <TextBlock Classes="hint" Text="{Binding Details}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}" />
               </StackPanel>
-              <Button Grid.Column="3" Classes="small" Content="撤銷" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnRevoke" />
+              <Button Grid.Column="3" Classes="small" Content="{l:T '撤銷'}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnRevoke" />
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <TextBlock x:Name="EmptyText" Classes="hint" Text="沒有授權" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <TextBlock x:Name="EmptyText" Classes="hint" Text="{l:T '沒有授權'}" HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Panel>
   </DockPanel>
 </UserControl>

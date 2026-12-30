@@ -39,8 +39,8 @@ public sealed class AuditViewTests : IDisposable
         await Unlocked();
         var v = await Open((Use(), UseOutcome.Allowed), (Use(1), UseOutcome.Denied));
         var rows = Rows(v);
-        Assert.Equal(["拒絕", "允許一次，結束碼 0"], rows.Select(r => r.Result));
-        Assert.Equal(("DB / PRD / app", "/bin/tool run", "Claude Code"), (rows[0].Credential, rows[0].Command, rows[0].Source));
+        Assert.Equal(["已拒絕", "已允許一次，結束碼 0"], rows.Select(r => r.Result));
+        Assert.Equal(("DB / 正式 / app", "/bin/tool run", "來源 Claude Code（自報）"), (rows[0].Credential, rows[0].Command, rows[0].Source));
     }
 
     [AvaloniaFact]

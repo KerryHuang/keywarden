@@ -8,7 +8,7 @@ public interface IClipboardAccess
     Task ClearAsync();
 }
 
-public sealed class ClipboardBusyException() : Exception("剪貼簿正被其他程式使用，請再試一次");
+public sealed class ClipboardBusyException() : Exception(T("剪貼簿正被其他程式使用，請再試一次"));
 
 /// <summary>複製密碼後 30 秒清空剪貼簿；內容已換成別的就不動。</summary>
 public sealed class ClipboardGuard(IClipboardAccess clipboard, TimeProvider time, Action<Func<Task>>? post = null)

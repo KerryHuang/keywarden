@@ -28,8 +28,8 @@ public static class CommandRunner
     /// </summary>
     public static string Resolve(string executable, string workingDirectory, IReadOnlyDictionary<string, string> environment)
     {
-        if (!Path.IsPathFullyQualified(workingDirectory) || !Directory.Exists(workingDirectory)) throw new CommandException($"工作目錄不存在：{workingDirectory}");
-        if (executable.Length == 0 || executable.Contains('\0')) throw new CommandException("沒有指定要執行的程式");
+        if (!Path.IsPathFullyQualified(workingDirectory) || !Directory.Exists(workingDirectory)) throw new CommandException(T("工作目錄不存在：{0}", workingDirectory));
+        if (executable.Length == 0 || executable.Contains('\0')) throw new CommandException(T("沒有指定要執行的程式"));
         var hasPath = executable.Contains('/') || (OperatingSystem.IsWindows() && executable.AsSpan().ContainsAny('\\', ':'));
         var directories = hasPath ? [""] : (Find(environment, "PATH") ?? "").Split(Path.PathSeparator).Select(d => d.Trim('"', ' ')).Where(d => d.Length > 0);
         foreach (var directory in directories)
@@ -38,7 +38,7 @@ public static class CommandRunner
                 var path = Path.GetFullPath(Path.Combine(directory, name), workingDirectory);
                 if (IsExecutable(path)) return path;
             }
-        throw new CommandException($"找不到可執行的程式：{executable}");
+        throw new CommandException(T("找不到可執行的程式：{0}", executable));
     }
 
     static IEnumerable<string> Names(string executable) =>
@@ -56,14 +56,14 @@ public static class CommandRunner
     {
         foreach (var (name, field) in request.Variables)
         {
-            if (name.Length == 0 || name.AsSpan().ContainsAny('=', '\0')) throw new CommandException($"環境變數名稱不正確：{name}");
+            if (name.Length == 0 || name.AsSpan().ContainsAny('=', '\0')) throw new CommandException(T("環境變數名稱不正確：{0}", name));
             Value(request, field, "");
         }
-        if (request.Arguments.Sum(a => (long)a.Length) > MaxArguments) throw new CommandException("參數太長");
-        if (request.Arguments.Any(a => a.Contains('\0'))) throw new CommandException("參數含有不允許的字元");
+        if (request.Arguments.Sum(a => (long)a.Length) > MaxArguments) throw new CommandException(T("參數太長"));
+        if (request.Arguments.Any(a => a.Contains('\0'))) throw new CommandException(T("參數含有不允許的字元"));
         if (Path.GetExtension(request.Executable).ToLowerInvariant() is ".cmd" or ".bat" && OperatingSystem.IsWindows()
             && request.Arguments.Append(request.Executable).Any(a => a.AsSpan().ContainsAny(BatchUnsafe)))
-            throw new CommandException("批次檔的路徑與參數不能含有 \" % & | < > ^ ! 或換行，請改為直接執行程式");
+            throw new CommandException(T("批次檔的路徑與參數不能含有 \" % & | < > ^ ! 或換行，請改為直接執行程式"));
     }
 
     static string Value(UseRequest request, string field, string password) => field switch
@@ -71,7 +71,7 @@ public static class CommandRunner
         "host" => request.Host,
         "account" => request.Account,
         "password" => password,
-        _ => throw new CommandException($"沒有「{field}」這個欄位，只能用 host、account、password"),
+        _ => throw new CommandException(T("沒有「{0}」這個欄位，只能用 host、account、password", field)),
     };
 
     /// <param name="output">收到遮蔽後的輸出；第一個參數為 true 表示 stderr。一次只呼叫一個。拋錯會結束程序。</param>
@@ -165,7 +165,7 @@ public static class CommandRunner
             return Process.Start(info)!;
         }
         // 例外訊息可能帶出內容，只回報原因類別
-        catch (Win32Exception e) { throw new CommandException($"無法啟動 {request.Executable}（代碼 {e.NativeErrorCode}）"); }
-        catch (ArgumentException) { throw new CommandException("環境變數的名稱或內容不正確"); }
+        catch (Win32Exception e) { throw new CommandException(T("無法啟動 {0}（代碼 {1}）", request.Executable, e.NativeErrorCode)); }
+        catch (ArgumentException) { throw new CommandException(T("環境變數的名稱或內容不正確")); }
     }
 }

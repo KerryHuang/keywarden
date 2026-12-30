@@ -16,7 +16,7 @@ sealed class UiApprover(VaultController vault, Action<string> showMain, TimeProv
         vault.StateChanged += Check;
         try
         {
-            showMain($"「{ApprovalWindow.Visible(source)}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。");
+            showMain(T("「{0}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。", Describe.Source(source)));
             await unlocked.Task.WaitAsync(UnlockWithin, time, cancel);
             return true;
         }
