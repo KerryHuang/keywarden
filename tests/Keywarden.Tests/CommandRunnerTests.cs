@@ -103,7 +103,7 @@ public sealed class CommandRunnerTests : IDisposable
     public async Task 輸出中的密碼已遮蔽()
     {
         await Run(["secret"]);
-        Assert.Equal(("a [已遮蔽] b", "err [已遮蔽]"), (Out, Err));
+        Assert.Equal(("a [REDACTED] b", "err [REDACTED]"), (Out, Err));
     }
 
     [Fact]
@@ -162,6 +162,6 @@ public sealed class CommandRunnerTests : IDisposable
     public async Task 接收端很慢時結束後的輸出不遺失()
     {
         await CommandRunner.RunAsync(Request(Tool, ["secret"]), "zzsecret", Env, async (error, data) => { await Task.Delay(2500, Ct); await Collect(error, data); }, Ct);
-        Assert.Equal(("a [已遮蔽] b", "err [已遮蔽]"), (Out, Err));
+        Assert.Equal(("a [REDACTED] b", "err [REDACTED]"), (Out, Err));
     }
 }

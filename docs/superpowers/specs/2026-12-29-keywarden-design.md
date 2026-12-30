@@ -158,7 +158,7 @@ kw run k7m2 --set DB_USER=account --set DB_PASSWORD=password -- dotnet run
 
 ### 7.4 輸出遮蔽
 
-輸出中與密碼相同的文字換成 `[已遮蔽]`，要能處理密碼被切在兩段輸出之間的情況。
+輸出中與密碼相同的文字換成 `[REDACTED]`，要能處理密碼被切在兩段輸出之間的情況。
 
 ### 7.5 防不了的事
 

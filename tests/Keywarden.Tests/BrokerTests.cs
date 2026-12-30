@@ -179,7 +179,7 @@ public sealed class BrokerTests : IDisposable
         await _broker.HandleAsync(Command(args: ["secret"]), m => { lock (_sent) _sent.Add(m); if (m is Output && V.State == VaultState.Unlocked) V.Lock(); return Task.CompletedTask; }, Ct);
         Assert.Equal(VaultState.Locked, V.State);
         Assert.Equal(new Exited(0), _sent[^1]);
-        Assert.Equal("a [已遮蔽] b", Encoding.UTF8.GetString([.. _sent.OfType<Output>().Where(o => !o.Error).SelectMany(o => o.Data)]));
+        Assert.Equal("a [REDACTED] b", Encoding.UTF8.GetString([.. _sent.OfType<Output>().Where(o => !o.Error).SelectMany(o => o.Data)]));
         var r = Assert.Single(await Audit());
         Assert.Equal((UseOutcome.Allowed, 0), (r.Outcome, r.ExitCode));
     }
@@ -329,7 +329,7 @@ public sealed class BrokerTests : IDisposable
             var got = new List<ServerMessage>();
             while (await Wire.ReadAsync<ServerMessage>(c, Ct) is { } m) { got.Add(m); if (m is Exited or Failed) break; }
             Assert.Equal(new Exited(0), got[^1]);
-            Assert.Contains("[已遮蔽]", Encoding.UTF8.GetString([.. got.OfType<Output>().SelectMany(o => o.Data)]));
+            Assert.Contains("[REDACTED]", Encoding.UTF8.GetString([.. got.OfType<Output>().SelectMany(o => o.Data)]));
         }
 
         await using (var c = await Connect())

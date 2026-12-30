@@ -85,7 +85,7 @@ public sealed class CliEndToEndTests : IAsyncLifetime
     public async Task 輸出與結束碼原樣傳回()
     {
         Serve();
-        Assert.Equal((0, "a [已遮蔽] b", "err [已遮蔽]"), await Run("run", "DB/Staging", "--", CommandRunnerTests.Tool, "secret"));
+        Assert.Equal((0, "a [REDACTED] b", "err [REDACTED]"), await Run("run", "DB/Staging", "--", CommandRunnerTests.Tool, "secret"));
         Assert.Equal((7, "", ""), await Run("run", "DB/Staging", "--", CommandRunnerTests.Tool, "exit", "7"));
         Assert.Equal((0, "[\"a b\",\"\",\"--\",\"--set\"]", ""), await Run("run", "DB/Staging", "--", CommandRunnerTests.Tool, "args", "a b", "", "--", "--set"));
         Assert.Equal(_f.Dir.Root, _approver.Asked[0].Use.WorkingDirectory, ignoreCase: true);
@@ -149,8 +149,8 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         var result = await client.CallToolAsync("run_with_credential", new Dictionary<string, object?> { ["credential"] = "DB/Staging", ["executable"] = CommandRunnerTests.Tool, ["arguments"] = new[] { "secret" } }, cancellationToken: Ct);
         Assert.NotEqual(true, result.IsError);
         Assert.Contains("結束碼 0", Text(result));
-        Assert.Contains("a [已遮蔽] b", Text(result));
-        Assert.Contains("err [已遮蔽]", Text(result));
+        Assert.Contains("a [REDACTED] b", Text(result));
+        Assert.Contains("err [REDACTED]", Text(result));
         Assert.Contains("測試用戶端", _approver.Asked[0].Source);
         _approver.Answer = ApprovalAnswer.Deny;
         result = await client.CallToolAsync("run_with_credential", new Dictionary<string, object?> { ["credential"] = "DB/Staging", ["executable"] = CommandRunnerTests.Tool, ["variables"] = new Dictionary<string, string> { ["P"] = "password" } }, cancellationToken: Ct);

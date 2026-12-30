@@ -20,11 +20,11 @@ public sealed class OutputMaskerTests
     }
 
     [Theory]
-    [InlineData("secret", "x secret y secret", "x [已遮蔽] y [已遮蔽]")]
+    [InlineData("secret", "x secret y secret", "x [REDACTED] y [REDACTED]")]
     [InlineData("secret", "secre secreX", "secre secreX")]
-    [InlineData("aab", "aaab", "a[已遮蔽]")]
-    [InlineData("abab", "ababab", "[已遮蔽]ab")]
-    [InlineData("密碼字", "前密碼字後", "前[已遮蔽]後")]
+    [InlineData("aab", "aaab", "a[REDACTED]")]
+    [InlineData("abab", "ababab", "[REDACTED]ab")]
+    [InlineData("密碼字", "前密碼字後", "前[REDACTED]後")]
     [InlineData("", "abc", "abc")]
     public void 整段與逐byte輸入的遮蔽結果相同(string secret, string input, string expected)
     {
@@ -50,6 +50,15 @@ public sealed class OutputMaskerTests
         var big5 = CodePagesEncodingProvider.Instance.GetEncoding(950)!;
         var m = new OutputMasker("密碼字", big5);
         byte[] result = [.. m.Push(big5.GetBytes("前密碼字後")), .. m.Finish()];
-        Assert.Equal("前[已遮蔽]後", big5.GetString(result));
+        Assert.Equal("前[REDACTED]後", big5.GetString(result));
+    }
+
+    [Fact]
+    public void 標記在Big5主控台也不是亂碼()
+    {
+        var big5 = CodePagesEncodingProvider.Instance.GetEncoding(950)!;
+        var m = new OutputMasker("secret", big5);
+        byte[] result = [.. m.Push(big5.GetBytes("密碼 secret 結束")), .. m.Finish()];
+        Assert.Equal("密碼 [REDACTED] 結束", big5.GetString(result));
     }
 }
