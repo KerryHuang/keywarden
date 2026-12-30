@@ -17,6 +17,14 @@ public sealed class EntryRow(CredentialEntry entry, string environment, string c
     public bool HasCategory => entry.Category.Length > 0;
     /// <summary>名稱可能被截斷，視窗窄時說明欄也會隱藏。</summary>
     public string NameTip => string.Join("\n", new[] { entry.Name, entry.Category, entry.Description }.Where(t => t.Length > 0));
+    // 給螢幕閱讀器：每一列的圖示都一樣，名稱要說得出是哪一筆
+    public string CopyHostLabel => Label(T("複製主機"));
+    public string CopyAccountLabel => Label(T("複製帳號"));
+    public string CopyPasswordLabel => Label(T("複製密碼"));
+    public string RevealLabel => Label(T("按住顯示密碼"));
+    public string EditLabel => Label(T("編輯"));
+    public string DeleteLabel => Label(T("刪除"));
+    string Label(string action) => $"{action} {string.Join(" / ", new[] { entry.Name, environment, entry.Account }.Where(t => t.Length > 0))}";
     public bool HasHost => entry.Host.Length > 0;
     public bool HasAccount => entry.Account.Length > 0;
     public bool HasPassword => entry.Password.Length > 0;

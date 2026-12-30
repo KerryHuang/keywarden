@@ -49,6 +49,8 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+      <SolidColorBrush x:Key="SelectionBackBrush" Color="#2563EB" />
+      <SolidColorBrush x:Key="SelectionTextBrush" Color="#FFFFFF" />
       <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
       <!-- 16x16 的線條圖示 -->
       <StreamGeometry x:Key="IconCopy">M5.5,5.5 H13.5 V13.5 H5.5 Z M10.5,5.5 V2.5 H2.5 V10.5 H5.5</StreamGeometry>
@@ -72,7 +74,7 @@
     <Style Selector="TextBlock.hint"><Setter Property="Foreground" Value="{DynamicResource HintBrush}" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
     <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="16" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="TextBox, ComboBox, AutoCompleteBox, NumericUpDown"><Setter Property="BorderBrush" Value="{DynamicResource FieldLineBrush}" /></Style>
-    <Style Selector="TextBox"><Setter Property="SelectionBrush" Value="#3B82F6" /><Setter Property="SelectionForegroundBrush" Value="White" /></Style>
+    <Style Selector="TextBox"><Setter Property="SelectionBrush" Value="{StaticResource SelectionBackBrush}" /><Setter Property="SelectionForegroundBrush" Value="{StaticResource SelectionTextBrush}" /></Style>
 
     <!-- 一般按鈕：白底細框；FluentTheme 的狀態色設在樣板裡，所以也要在樣板覆寫 -->
     <Style Selector="Button">

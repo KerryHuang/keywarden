@@ -48,7 +48,7 @@ static class Ui
     }
 
     public static Button Button(Visual root, string content) =>
-        root.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string == content || AutomationProperties.GetName(b) == content) && b.IsEffectivelyVisible);
+        root.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string == content || ToolTip.GetTip(b) as string == content) && b.IsEffectivelyVisible);
 
     public static List<NavItem> Items(ItemsControl nav) => [.. nav.Items.Cast<NavItem>()];
     public static Button Nav(ItemsControl nav, string text)

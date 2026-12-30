@@ -115,22 +115,22 @@
                     <TextBlock Text="{Binding EnvironmentText}" TextTrimming="CharacterEllipsis" MaxWidth="64" ToolTip.Tip="{Binding EnvironmentText}" />
                   </StackPanel>
                   <DockPanel Grid.Column="2" Margin="0,0,8,0">
-                    <Button x:Name="CopyHost" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasHost}" Click="OnCopyHost" ToolTip.Tip="{l:T '複製主機'}" AutomationProperties.Name="{l:T '複製主機'}"><Path Data="{StaticResource IconCopy}" /></Button>
+                    <Button x:Name="CopyHost" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasHost}" Click="OnCopyHost" ToolTip.Tip="{l:T '複製主機'}" AutomationProperties.Name="{Binding CopyHostLabel}"><Path Data="{StaticResource IconCopy}" /></Button>
                     <TextBlock Text="{Binding Entry.Host}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.Host}" />
                   </DockPanel>
                   <DockPanel Grid.Column="3" Margin="0,0,8,0">
-                    <Button x:Name="CopyAccount" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasAccount}" Click="OnCopyAccount" ToolTip.Tip="{l:T '複製帳號'}" AutomationProperties.Name="{l:T '複製帳號'}"><Path Data="{StaticResource IconCopy}" /></Button>
+                    <Button x:Name="CopyAccount" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasAccount}" Click="OnCopyAccount" ToolTip.Tip="{l:T '複製帳號'}" AutomationProperties.Name="{Binding CopyAccountLabel}"><Path Data="{StaticResource IconCopy}" /></Button>
                     <TextBlock Text="{Binding Entry.Account}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Entry.Account}" />
                   </DockPanel>
                   <DockPanel Grid.Column="4" Margin="0,0,8,0">
-                    <Button x:Name="CopyPassword" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasPassword}" Click="OnCopyPassword" ToolTip.Tip="{l:T '複製密碼'}" AutomationProperties.Name="{l:T '複製密碼'}"><Path Data="{StaticResource IconCopy}" /></Button>
-                    <Button x:Name="Reveal" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasPassword}" ToolTip.Tip="{l:T '按住顯示密碼'}" AutomationProperties.Name="{l:T '按住顯示密碼'}"><Path Data="{StaticResource IconEye}" /></Button>
+                    <Button x:Name="CopyPassword" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasPassword}" Click="OnCopyPassword" ToolTip.Tip="{l:T '複製密碼'}" AutomationProperties.Name="{Binding CopyPasswordLabel}"><Path Data="{StaticResource IconCopy}" /></Button>
+                    <Button x:Name="Reveal" Classes="icon" DockPanel.Dock="Right" IsVisible="{Binding HasPassword}" ToolTip.Tip="{l:T '按住顯示密碼'}" AutomationProperties.Name="{Binding RevealLabel}"><Path Data="{StaticResource IconEye}" /></Button>
                     <TextBlock Text="{Binding PasswordText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                   <TextBlock Grid.Column="5" Classes="hint description" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip.Tip="{Binding Entry.Description}" />
                   <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Classes="icon" Click="OnEdit" ToolTip.Tip="{l:T '編輯'}" AutomationProperties.Name="{l:T '編輯'}"><Path Data="{StaticResource IconEdit}" /></Button>
-                    <Button Classes="icon" Click="OnDelete" ToolTip.Tip="{l:T '刪除'}" AutomationProperties.Name="{l:T '刪除'}"><Path Data="{StaticResource IconDelete}" /></Button>
+                    <Button Classes="icon" Click="OnEdit" ToolTip.Tip="{l:T '編輯'}" AutomationProperties.Name="{Binding EditLabel}"><Path Data="{StaticResource IconEdit}" /></Button>
+                    <Button Classes="icon" Click="OnDelete" ToolTip.Tip="{l:T '刪除'}" AutomationProperties.Name="{Binding DeleteLabel}"><Path Data="{StaticResource IconDelete}" /></Button>
                   </StackPanel>
                 </Grid>
               </DataTemplate>

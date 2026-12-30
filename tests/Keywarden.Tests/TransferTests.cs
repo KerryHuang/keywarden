@@ -18,7 +18,7 @@ public sealed class TransferTests
     static object[] Fields(CredentialEntry e) => [e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description, e.Category];
 
     [Fact]
-    public void 加密匯出往返六個欄位一致()
+    public void 加密匯出往返所有欄位一致()
     {
         var data = With(Entry(password: " a,\"b\"\n中文 "));
         var file = EncryptedExport.Write(data, Password, new(8192, 1));

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Keywarden.Core;
@@ -30,9 +31,11 @@ public sealed partial class EntryEditor : DialogWindow
             (NameInput.Text, HostInput.Text, AccountInput.Text, PasswordInput.Text, DescriptionInput.Text) = (entry.Name, entry.Host, entry.Account, entry.Password, entry.Description);
         // 按住才顯示：Button 會自己處理滑鼠事件，所以要連已處理的一起收
         RevealButton.AddHandler(PointerPressedEvent, (_, _) => PasswordInput.PasswordChar = '\0', RoutingStrategies.Tunnel, true);
+        RevealButton.AddHandler(PointerMovedEvent, (_, e) => { if (!new Rect(RevealButton.Bounds.Size).Contains(e.GetPosition(RevealButton))) Mask(); }, RoutingStrategies.Tunnel, true);
         RevealButton.AddHandler(PointerReleasedEvent, (_, _) => Mask(), RoutingStrategies.Tunnel, true);
         RevealButton.AddHandler(PointerCaptureLostEvent, (_, _) => Mask(), RoutingStrategies.Direct | RoutingStrategies.Bubble, true);
         Opened += (_, _) => NameInput.Focus();
+        Closed += (_, _) => NameInput.ItemsSource = CategoryInput.ItemsSource = null;
     }
 
     void Mask() => PasswordInput.PasswordChar = '●';

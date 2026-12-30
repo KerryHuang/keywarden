@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -11,6 +12,8 @@ public sealed partial class VaultView : UserControl
 {
     readonly Services _services;
     EntryRow? _revealed;
+    Button? _revealButton;
+    bool _discarded;
     // 篩選中的環境原名與類別；null 表示全部，類別的空字串表示未分類
     string? _environment, _category;
 
@@ -33,8 +36,17 @@ public sealed partial class VaultView : UserControl
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔
         AddHandler(PointerPressedEvent, OnRevealPressed, RoutingStrategies.Tunnel, true);
+        AddHandler(PointerMovedEvent, (_, e) => { if (_revealButton is { } b && !new Rect(b.Bounds.Size).Contains(e.GetPosition(b))) HideRevealed(); }, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
         AddHandler(PointerCaptureLostEvent, (_, _) => HideRevealed(), RoutingStrategies.Bubble | RoutingStrategies.Direct, true);
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key is Key.Space or Key.Enter) Reveal(e.Source); }, RoutingStrategies.Tunnel, true);
+        AddHandler(KeyUpEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
+        AddHandler(LostFocusEvent, (_, e) => { if (e.Source == _revealButton) HideRevealed(); }, RoutingStrategies.Bubble, true);
+        // 按住按鍵時切到別的視窗，收不到放開
+        void OnDeactivated(object? sender, EventArgs e) => HideRevealed();
+        Window? window = null;
+        AttachedToVisualTree += (_, _) => { window = TopLevel.GetTopLevel(this) as Window; if (window is not null) window.Deactivated += OnDeactivated; };
+        DetachedFromVisualTree += (_, _) => { if (window is not null) window.Deactivated -= OnDeactivated; window = null; };
         // 視窗太窄時讓出說明欄，內容改看名稱的提示
         SizeChanged += (_, e) => Layout.Classes.Set("narrow", e.NewSize.Width < 1000);
         RefreshAll();
@@ -63,14 +75,17 @@ public sealed partial class VaultView : UserControl
         var names = Data.EnvironmentNames;
         AllCount.Text = Data.Entries.Length.ToString();
         EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
-        var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Entries.Count(e => e.Category == c))).ToList();
-        // 全部都沒填時不必列出「未分類」
-        if (categories.Count > 0 && Data.Entries.Count(e => e.Category.Length == 0) is > 0 and var none) categories.Add(new("", T("未分類"), none));
+        var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Search("", null, c).Count())).ToList();
+        if (Data.Entries.Count(e => e.Category.Length == 0) is > 0 and var none) categories.Add(new("", T("未分類"), none));
         CategoryNav.ItemsSource = categories;
         CategoryTitle.IsVisible = categories.Count > 0;
         // 篩選中的項目可能剛被改名或刪除
         if (names.All(n => n != _environment)) _environment = null;
-        if (categories.All(c => c.Value != _category)) _category = null;
+        if (_category is not null)
+        {
+            _category = categories.FirstOrDefault(c => EntryKey.Normalize(c.Value) == EntryKey.Normalize(_category))?.Value;
+            if (_category is null) _environment = null; // 只留環境的話，可能剩下空清單
+        }
         ShowSelection();
         RefreshList();
     }
@@ -110,6 +125,17 @@ public sealed partial class VaultView : UserControl
     // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
     void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) ShowSelection(); }
 
+    /// <summary>上鎖或換掉這個畫面時呼叫。還沒結束的 await 可能讓畫面留在記憶體，所以先清掉內容。</summary>
+    internal void Discard()
+    {
+        _discarded = true;
+        HideRevealed();
+        EntryList.ItemsSource = CategoryNav.ItemsSource = EnvironmentNav.ItemsSource = null;
+        Audit.List.ItemsSource = Authorizations.List.ItemsSource = null;
+        SearchInput.Text = "";
+        (_category, _environment) = (null, null);
+    }
+
     void RefreshList()
     {
         HideRevealed();
@@ -121,19 +147,22 @@ public sealed partial class VaultView : UserControl
         NoMatchText.IsVisible = !Data.Entries.IsEmpty && EntryList.ItemCount == 0;
     }
 
-    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (_services.Vault.Data is not null) RefreshList(); }
+    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (!_discarded && _services.Vault.Data is not null) RefreshList(); }
 
-    void OnRevealPressed(object? sender, PointerPressedEventArgs e)
+    void OnRevealPressed(object? sender, PointerPressedEventArgs e) => Reveal(e.Source);
+
+    void Reveal(object? source)
     {
-        if ((e.Source as Avalonia.Visual)?.FindAncestorOfType<Button>(true) is not { Name: "Reveal", DataContext: EntryRow row }) return;
-        _revealed = row;
+        if ((source as Visual)?.FindAncestorOfType<Button>(true) is not { Name: "Reveal", DataContext: EntryRow row } button) return;
+        HideRevealed(); // 觸控可以同時按兩列
+        (_revealed, _revealButton) = (row, button);
         row.Revealed = true;
     }
 
     void HideRevealed()
     {
         if (_revealed is { } row) row.Revealed = false;
-        _revealed = null;
+        (_revealed, _revealButton) = (null, null);
     }
 
     static CredentialEntry Entry(object? sender) => ((EntryRow)((Control)sender!).DataContext!).Entry;
@@ -159,14 +188,14 @@ public sealed partial class VaultView : UserControl
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         var entry = Entry(sender);
-        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _services.Vault.Data is null) return;
+        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _discarded) return;
         try { _services.Vault.Save(Data.Remove(entry.Id)); Changed(T("已刪除")); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
     }
 
     async void OnImport(object? sender, RoutedEventArgs e)
     {
-        if (await _services.Files.OpenAsync(Owner) is not { } path || _services.Vault.Data is null) return;
+        if (await _services.Files.OpenAsync(Owner) is not { } path || _discarded) return;
         if (await new ImportDialog(_services, path).ShowDialog<string?>(Owner) is { } message) Changed(message);
     }
 
@@ -177,7 +206,7 @@ public sealed partial class VaultView : UserControl
 
     void Changed(string message)
     {
-        if (_services.Vault.Data is null) return;
+        if (_discarded) return;
         RefreshAll();
         Settings.Refresh();
         StatusText.Text = message;

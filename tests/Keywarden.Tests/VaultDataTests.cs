@@ -162,8 +162,8 @@ public sealed class VaultDataTests
     [Fact]
     public void 搜尋環境與類別同時套用()
     {
-        var data = With(In("SQL"), In("SQL", env: "Dev"), In("SQL", "NP", "Dev"), In("", "OL", "Dev"));
-        Assert.Equal("Dev", Assert.Single(data.Search("資料庫", "Dev", "SQL")).Environment);
+        var data = With(In("SQL"), In("SQL", env: "Dev"), In("SQL", "NP", "Dev"), In("網站", "資料庫2", "Dev"), In("", "OL", "Dev"));
+        Assert.Equal(("資料庫", "Dev"), data.Search("資料庫", "Dev", "sql").Select(e => (e.Name, e.Environment)).Single());
         Assert.Equal("OL", Assert.Single(data.Search("", null, "")).Name);
         Assert.Equal(3, data.Search("sql", null).Count());
     }

@@ -111,8 +111,8 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     /// <param name="category">null 表示全部，空字串表示未分類。</param>
     public IEnumerable<CredentialEntry> Search(string text, string? environment, string? category = null)
     {
-        var needle = EntryKey.Normalize(text);
-        return Entries.Where(e => (environment is null || e.Environment == environment) && (category is null || e.Category == category)
+        var (needle, wanted) = (EntryKey.Normalize(text), category is null ? null : EntryKey.Normalize(category));
+        return Entries.Where(e => (environment is null || e.Environment == environment) && (wanted is null || EntryKey.Normalize(e.Category) == wanted)
             && (needle.Length == 0 || new[] { e.Name, e.Category, e.Host, e.Account, e.Description }.Any(v => EntryKey.Normalize(v).Contains(needle, StringComparison.Ordinal))));
     }
 
