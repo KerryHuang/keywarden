@@ -40,9 +40,6 @@ public sealed partial class DeletedView : UserControl
         Titles.IsVisible = List.ItemCount > 0;
     }
 
-    /// <summary>頁面開著的期間有項目到期。</summary>
-    internal bool IsStale => _services.Vault.Data is { } data && data.Deleted.Count(d => !d.IsExpired(_services.Time.GetUtcNow())) != List.ItemCount;
-
     static EntryRow Row(object? sender) => ((DeletedRow)((Control)sender!).DataContext!).Row;
 
     void OnRestore(object? sender, RoutedEventArgs e) => Try(d => d.Restore(Row(sender).Entry.Id, _services.Time.GetUtcNow()), T("已復原"));
@@ -50,7 +47,7 @@ public sealed partial class DeletedView : UserControl
     async void OnPurge(object? sender, RoutedEventArgs e)
     {
         var row = Row(sender);
-        if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, T("永久刪除「{0}」？之後無法復原。", string.Join(" / ", row.Entry.Name, row.EnvironmentText, row.Entry.Host, row.Entry.Account)), T("永久刪除"))) return;
+        if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, T("永久刪除「{0}」？之後無法復原。", string.Join(" / ", new[] { row.Entry.Name, row.EnvironmentText, row.Entry.Host, row.Entry.Account }.Where(t => t.Length > 0))), T("永久刪除"))) return;
         Try(d => d.Purge(row.Entry.Id), T("已永久刪除"));
     }
 

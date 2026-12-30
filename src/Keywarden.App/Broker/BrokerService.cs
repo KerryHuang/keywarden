@@ -151,7 +151,7 @@ public sealed class BrokerService
 
         try
         {
-            pending.Check(request); // 寫紀錄的期間也可能刪除；和下一行之間沒有等待，刪除插不進來
+            pending.Check(request); // 寫紀錄的期間也可能刪除。通過之後就視為已啟動，刪除收不回來
             var code = await Task.Run(() => CommandRunner.RunAsync(request, password, command.CallerEnvironment, (error, bytes) => send(new Output(error, bytes)), cancel), cancel);
             await TryAuditAsync(s => s.UpdateAudit(record, record with { ExitCode = code }));
             return code;

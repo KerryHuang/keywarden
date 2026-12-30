@@ -40,7 +40,8 @@ public sealed partial class VaultView : UserControl
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += ShowBackupFailure; ShowBackupFailure(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;
         // 一直沒上鎖時，到期的項目也要從畫面消失
-        var expiry = new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => HideExpired());
+        var expiry = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        expiry.Tick += (_, _) => HideExpired();
         AttachedToVisualTree += (_, _) => expiry.Start();
         DetachedFromVisualTree += (_, _) => expiry.Stop();
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔
@@ -101,7 +102,13 @@ public sealed partial class VaultView : UserControl
         RefreshList();
     }
 
-    internal void HideExpired() { if (Deleted.IsStale) RefreshDeleted(); }
+    /// <summary>沒有變化就不重建清單，免得丟掉鍵盤焦點。</summary>
+    internal void HideExpired()
+    {
+        if (_discarded || _services.Vault.Data is not { } data) return;
+        var count = data.Deleted.Count(d => !d.IsExpired(_services.Time.GetUtcNow()));
+        if (count != Deleted.List.ItemCount || count.ToString() != DeletedCount.Text) RefreshDeleted();
+    }
 
     void RefreshDeleted()
     {
@@ -146,7 +153,7 @@ public sealed partial class VaultView : UserControl
     void OnDeleted(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 4;
 
     // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
-    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) { HideUndo(); ShowSelection(); } }
+    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) { HideUndo(); HideExpired(); ShowSelection(); } }
 
     /// <summary>上鎖或換掉這個畫面時呼叫。還沒結束的 await 可能讓畫面留在記憶體，所以先清掉內容。</summary>
     internal void Discard()

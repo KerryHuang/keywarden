@@ -582,8 +582,8 @@ public sealed class MainWindowTests : IDisposable
     [AvaloniaFact]
     public async Task 換篩選或換頁後不能再按復原()
     {
-        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"), _a.F.Entry("C"));
-        foreach (Action next in new Action[] { () => v.SearchInput.Text = "x", () => Ui.Click(v.SettingsButton) })
+        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"), _a.F.Entry("C"), _a.F.Entry("D"));
+        foreach (Action next in new Action[] { () => v.SearchInput.Text = "x", () => Ui.Click(v.SettingsButton), () => Ui.Click(v.AllButton) })
         {
             Ui.Click(v.AllButton);
             Ui.Click(Ui.Button(v.EntryList, "刪除"));
@@ -633,5 +633,10 @@ public sealed class MainWindowTests : IDisposable
         _a.F.Time.Advance(TimeSpan.FromMinutes(5));
         v.HideExpired();
         Assert.Equal(("1", 1), (v.DeletedCount.Text, v.Deleted.List.ItemCount));
+        _a.Vault.Save(_a.Vault.Data with { Deleted = [second with { DeletedAt = _a.F.Time.GetUtcNow() - DeletedEntry.Keep + TimeSpan.FromMinutes(1) }] });
+        _a.F.Time.Advance(TimeSpan.FromMinutes(1));
+        Ui.Click(v.AllButton);
+        Ui.Click(v.DeletedButton); // 換頁時清單自己更新，左側筆數也要跟上
+        Assert.Equal(("0", 0), (v.DeletedCount.Text, v.Deleted.List.ItemCount));
     }
 }

@@ -118,7 +118,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         string? unrecorded = null;
         try { UpdateSettings(Settings with { RetiredKeys = [.. Settings.RetiredKeys.Append(retired).Distinct()] }); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unrecorded = T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
-        var warning = await InBackground(s => { PurgeExpired(s); return s.ChangePassword(next); }) ?? unrecorded;
+        var warning = await InBackground(s => s.ChangePassword(next, s.Data.PurgeExpired(time.GetUtcNow()))) ?? unrecorded;
         Saved?.Invoke();
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
         try { await RefreshKeyAsync(session); return Describe(warning); }
