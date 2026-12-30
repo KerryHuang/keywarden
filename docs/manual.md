@@ -23,7 +23,7 @@
 
 ## 讓程式使用帳密
 
-`kw` 和 keywarden 放在同一個資料夾；macOS 在 `Keywarden.app/Contents/MacOS/kw`。keywarden 要先開著，`kw` 不會自動啟動它。
+`kw` 和 keywarden 放在同一個資料夾；macOS 在 `Keywarden.app/Contents/MacOS/kw`。keywarden 要先開著，`kw` 不會自動啟動它。以下範例假設該資料夾已加入 PATH；沒有的話，在該資料夾裡執行並寫成 `.\kw`（macOS 是 `./kw`）。
 
 ```
 kw list                                                # 識別碼、名稱/環境、主機、說明
