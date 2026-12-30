@@ -373,4 +373,16 @@ public sealed class VaultControllerTests : IDisposable
         Assert.Equal(VaultState.Unlocked, V.State);
         Assert.Single(V.Data!.Deleted);
     }
+
+    [Fact]
+    public async Task 變更主密碼時清除過期的最近刪除()
+    {
+        await Unlocked();
+        V.UpdateSettings(V.Settings with { AutoLockMinutes = 240 });
+        V.Save(V.Data!.Delete(V.Data.Entries[0].Id, _f.Time.GetUtcNow() - DeletedEntry.Keep + TimeSpan.FromMinutes(1)));
+        Assert.Single(V.Data!.Deleted);
+        _f.Time.Advance(TimeSpan.FromMinutes(1));
+        await V.ChangePasswordAsync(Password, "another password 1");
+        Assert.Empty(V.Data!.Deleted);
+    }
 }

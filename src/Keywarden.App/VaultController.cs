@@ -48,6 +48,9 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     /// <summary>保管檔的內容或主密碼已變更並寫入檔案。</summary>
     public event Action? Saved;
 
+    /// <summary>已還原成備份的內容。</summary>
+    public event Action? Restored;
+
     /// <summary>剛建立、還沒看過備份提醒。</summary>
     public bool JustCreated { get; set; }
 
@@ -115,7 +118,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         string? unrecorded = null;
         try { UpdateSettings(Settings with { RetiredKeys = [.. Settings.RetiredKeys.Append(retired).Distinct()] }); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unrecorded = T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
-        var warning = await InBackground(s => s.ChangePassword(next)) ?? unrecorded;
+        var warning = await InBackground(s => { PurgeExpired(s); return s.ChangePassword(next); }) ?? unrecorded;
         Saved?.Invoke();
         if (!Settings.RememberComputer || _session != session) return Describe(warning);
         try { await RefreshKeyAsync(session); return Describe(warning); }
@@ -163,6 +166,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
             _lockRequests++; // 還在等金鑰推導的解鎖拿到的是還原前的內容，要作廢
             CloseSession();
         }
+        Restored?.Invoke();
         StateChanged?.Invoke();
     }
 

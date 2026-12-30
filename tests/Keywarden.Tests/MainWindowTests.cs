@@ -553,4 +553,85 @@ public sealed class MainWindowTests : IDisposable
         string Name(string host, string account) => new EntryRow(_a.F.Entry(host: host, account: account), "測試", "#107C10").DeleteLabel;
         Assert.NotEqual(Name("postgres", ""), Name("", "postgres"));
     }
+
+    static TextBox HostBox(EntryEditor e) => e.HostInput.GetVisualDescendants().OfType<TextBox>().Single();
+
+    [AvaloniaFact]
+    public async Task 用鍵盤打回相同主機後換環境也不變()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("DB", "PRD", "db-prd"), _a.F.Entry("DB", "Dev", "db-dev"));
+        var e = await OpenNew(v);
+        Set(e.NameInput, "DB");
+        e.EnvironmentInput.SelectedIndex = 0;
+        Assert.Equal("db-prd", e.HostInput.Text);
+        HostBox(e).Focus();
+        e.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+        e.KeyTextInput("db-prd2");
+        e.KeyPressQwerty(PhysicalKey.Backspace, RawInputModifiers.None);
+        Assert.Equal("db-prd", e.HostInput.Text);
+        e.EnvironmentInput.SelectedIndex = 2;
+        Assert.Equal("db-prd", e.HostInput.Text);
+        e.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+        e.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None); // 清空後恢復自動帶入
+        e.EnvironmentInput.SelectedIndex = 0;
+        Assert.Equal("db-prd", e.HostInput.Text);
+        e.EnvironmentInput.SelectedIndex = 2;
+        Assert.Equal("db-dev", e.HostInput.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 換篩選或換頁後不能再按復原()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"), _a.F.Entry("C"));
+        foreach (Action next in new Action[] { () => v.SearchInput.Text = "x", () => Ui.Click(v.SettingsButton) })
+        {
+            Ui.Click(v.AllButton);
+            Ui.Click(Ui.Button(v.EntryList, "刪除"));
+            Assert.True(v.UndoButton.IsVisible);
+            next();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((false, ""), (v.UndoButton.IsVisible, v.StatusText.Text));
+            v.SearchInput.Text = "";
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task 復原失敗不清掉設定頁還沒儲存的環境()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        _a.Vault.Save(_a.Vault.Data!.Upsert(_a.F.Entry()));
+        var before = v.Settings.EnvironmentList.Items.Cast<object>().First();
+        Ui.Click(v.DeletedButton);
+        Ui.Click(Ui.ByText(v.Deleted, "復原"));
+        Assert.Same(before, v.Settings.EnvironmentList.Items.Cast<object>().First());
+    }
+
+    [AvaloniaFact]
+    public async Task 永久刪除的確認寫出主機且資料列不外洩內容()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        Ui.Click(v.DeletedButton);
+        var row = v.Deleted.List.Items.Cast<DeletedRow>().Single();
+        Assert.DoesNotContain("db.example", row.ToString());
+        Ui.Click(Ui.ByText(v.Deleted, "永久刪除"));
+        Assert.Contains("db.example", Ui.Dialog<ConfirmDialog>(_a.Window).MessageText.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 頁面開著時到期的項目會消失()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"));
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        Ui.Click(v.DeletedButton);
+        var (first, second) = (_a.Vault.Data!.Deleted[0], _a.Vault.Data.Deleted[1]);
+        _a.Vault.Save(_a.Vault.Data with { Deleted = [first with { DeletedAt = first.DeletedAt - DeletedEntry.Keep + TimeSpan.FromMinutes(5) }, second] });
+        Assert.Equal(("2", 2), (v.DeletedCount.Text, v.Deleted.List.ItemCount));
+        _a.F.Time.Advance(TimeSpan.FromMinutes(5));
+        v.HideExpired();
+        Assert.Equal(("1", 1), (v.DeletedCount.Text, v.Deleted.List.ItemCount));
+    }
 }

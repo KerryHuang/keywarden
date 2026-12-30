@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Keywarden.Core;
 using Keywarden.Core.Vault;
@@ -38,6 +39,10 @@ public sealed partial class VaultView : UserControl
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += ShowBackupFailure; ShowBackupFailure(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;
+        // 一直沒上鎖時，到期的項目也要從畫面消失
+        var expiry = new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) => HideExpired());
+        AttachedToVisualTree += (_, _) => expiry.Start();
+        DetachedFromVisualTree += (_, _) => expiry.Stop();
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔
         AddHandler(PointerPressedEvent, OnRevealPressed, RoutingStrategies.Tunnel, true);
         AddHandler(PointerMovedEvent, (_, e) => { if (_revealButton is { } b && !new Rect(b.Bounds.Size).Contains(e.GetPosition(b))) HideRevealed(); }, RoutingStrategies.Tunnel, true);
@@ -79,9 +84,7 @@ public sealed partial class VaultView : UserControl
         var names = Data.EnvironmentNames;
         AllCount.Text = Data.Entries.Length.ToString();
         AutomationProperties.SetName(AllButton, $"{T("全部帳密")} {AllCount.Text}");
-        Deleted.Refresh();
-        DeletedCount.Text = Deleted.List.ItemCount.ToString();
-        AutomationProperties.SetName(DeletedButton, $"{T("最近刪除")} {DeletedCount.Text}");
+        RefreshDeleted();
         EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
         var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Search("", null, c).Count())).ToList();
         if (Data.Search("", null, "").Count() is > 0 and var none) categories.Add(new("", T("未分類"), none));
@@ -96,6 +99,15 @@ public sealed partial class VaultView : UserControl
         }
         ShowSelection();
         RefreshList();
+    }
+
+    internal void HideExpired() { if (Deleted.IsStale) RefreshDeleted(); }
+
+    void RefreshDeleted()
+    {
+        Deleted.Refresh();
+        DeletedCount.Text = Deleted.List.ItemCount.ToString();
+        AutomationProperties.SetName(DeletedButton, $"{T("最近刪除")} {DeletedCount.Text}");
     }
 
     void ShowSelection()
@@ -121,6 +133,7 @@ public sealed partial class VaultView : UserControl
     void Filter(string? category, string? environment)
     {
         if (_services.Vault.Data is null) return;
+        HideUndo();
         (_category, _environment) = (category, environment);
         Tabs.SelectedIndex = 0;
         ShowSelection();
@@ -133,7 +146,7 @@ public sealed partial class VaultView : UserControl
     void OnDeleted(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 4;
 
     // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
-    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) ShowSelection(); }
+    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) { HideUndo(); ShowSelection(); } }
 
     /// <summary>上鎖或換掉這個畫面時呼叫。還沒結束的 await 可能讓畫面留在記憶體，所以先清掉內容。</summary>
     internal void Discard()
@@ -158,7 +171,7 @@ public sealed partial class VaultView : UserControl
         NoMatchText.IsVisible = !Data.Entries.IsEmpty && EntryList.ItemCount == 0;
     }
 
-    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (!_discarded && _services.Vault.Data is not null) RefreshList(); }
+    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (!_discarded && _services.Vault.Data is not null) { HideUndo(); RefreshList(); } }
 
     void OnRevealPressed(object? sender, PointerPressedEventArgs e) => Reveal(e.Source);
 
@@ -199,7 +212,6 @@ public sealed partial class VaultView : UserControl
     void OnDelete(object? sender, RoutedEventArgs e)
     {
         var id = Entry(sender).Id;
-        _services.Broker.RevokeGrants(id);
         try
         {
             _services.Vault.Save(Data.Delete(id, _services.Time.GetUtcNow()));
@@ -217,6 +229,9 @@ public sealed partial class VaultView : UserControl
 
     /// <summary>新訊息會取代上一次刪除的「復原」。</summary>
     void ShowStatus(string text) => (StatusText.Text, UndoButton.IsVisible) = (text, false);
+
+    /// <summary>做了別的事之後就不再提供復原，免得過了很久才誤按；之後仍可到最近刪除復原。</summary>
+    void HideUndo() { if (UndoButton.IsVisible) ShowStatus(""); }
 
     async void OnImport(object? sender, RoutedEventArgs e)
     {

@@ -8,6 +8,8 @@ namespace Keywarden.App.Views;
 /// <param name="Remaining">還有幾天會永久刪除。</param>
 public sealed record DeletedRow(EntryRow Row, string Remaining)
 {
+    /// <summary>避免帳號與主機跟著預設的 ToString 寫進紀錄。</summary>
+    public override string ToString() => $"DeletedRow {Row.Entry.Id}";
     public string RestoreLabel => Row.Label(T("復原"));
     public string PurgeLabel => Row.Label(T("永久刪除"));
 }
@@ -38,6 +40,9 @@ public sealed partial class DeletedView : UserControl
         Titles.IsVisible = List.ItemCount > 0;
     }
 
+    /// <summary>頁面開著的期間有項目到期。</summary>
+    internal bool IsStale => _services.Vault.Data is { } data && data.Deleted.Count(d => !d.IsExpired(_services.Time.GetUtcNow())) != List.ItemCount;
+
     static EntryRow Row(object? sender) => ((DeletedRow)((Control)sender!).DataContext!).Row;
 
     void OnRestore(object? sender, RoutedEventArgs e) => Try(d => d.Restore(Row(sender).Entry.Id, _services.Time.GetUtcNow()), T("已復原"));
@@ -45,7 +50,7 @@ public sealed partial class DeletedView : UserControl
     async void OnPurge(object? sender, RoutedEventArgs e)
     {
         var row = Row(sender);
-        if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, T("永久刪除「{0}」？之後無法復原。", string.Join(" / ", row.Entry.Name, row.EnvironmentText, row.Entry.Account)), T("永久刪除"))) return;
+        if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, T("永久刪除「{0}」？之後無法復原。", string.Join(" / ", row.Entry.Name, row.EnvironmentText, row.Entry.Host, row.Entry.Account)), T("永久刪除"))) return;
         Try(d => d.Purge(row.Entry.Id), T("已永久刪除"));
     }
 
@@ -56,8 +61,8 @@ public sealed partial class DeletedView : UserControl
         {
             _services.Vault.Save(change(data));
             StatusText.Text = done;
+            _changed();
         }
-        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
-        _changed();
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; Refresh(); }
     }
 }

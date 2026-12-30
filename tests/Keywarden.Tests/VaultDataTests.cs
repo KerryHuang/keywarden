@@ -246,4 +246,17 @@ public sealed class VaultDataTests
         Assert.Equal(2000, all.Distinct().Count());
         Assert.All(all, p => Assert.Matches(@"^(?=.*[A-Z])(?=.*[a-z])(?=.*[2-9])(?=.*[-_.])(?!.*[0O1lI])[A-Za-z0-9][-A-Za-z0-9_.]{18}[A-Za-z0-9]$", p));
     }
+
+    [Fact]
+    public void 環境換大小寫重建後改名仍跟著改()
+    {
+        var data = Deleted(Entry());
+        data = data.RemoveEnvironment("Staging").UpsertEnvironment(null, new("staging", "#000000", false)).UpsertEnvironment("staging", new("UAT", "#000000", false));
+        var restored = data.Restore(data.Deleted[0].Entry.Id, Now);
+        Assert.Equal("UAT", restored.Entries[0].Environment);
+        Assert.Null(restored.FindEnvironment("Staging"));
+    }
+
+    [Fact]
+    public void 只有空白的主機不列入建議() => Assert.Equal("a", With(Entry("DB", "PRD", "  "), Entry("DB", "Dev", "a")).HostsFor("DB", null).Pick);
 }

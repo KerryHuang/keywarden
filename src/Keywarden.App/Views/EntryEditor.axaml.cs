@@ -11,7 +11,8 @@ public sealed partial class EntryEditor : DialogWindow
     readonly Services _services;
     readonly string _id;
     readonly IReadOnlyList<string> _environments; // 與選單同順序的原名
-    string _suggestedHost = ""; // 自動帶入的主機；使用者改過就不再相同
+    bool _hostTouched; // 使用者自己填過主機；清空就恢復自動帶入
+    bool _suggesting;
 
     /// <param name="environment">新增時預先選好的環境。</param>
     /// <param name="category">新增時預先填好的類別。</param>
@@ -31,6 +32,7 @@ public sealed partial class EntryEditor : DialogWindow
         if (entry is not null)
             (NameInput.Text, HostInput.Text, AccountInput.Text, PasswordInput.Text, DescriptionInput.Text) = (entry.Name, entry.Host, entry.Account, entry.Password, entry.Description);
         GenerateButton.IsVisible = entry is null;
+        HostInput.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.ComboBox.TextProperty && !_suggesting) _hostTouched = !string.IsNullOrEmpty(HostInput.Text); };
         SuggestHost();
         NameInput.TextChanged += (_, _) => SuggestHost();
         EnvironmentInput.SelectionChanged += (_, _) => SuggestHost();
@@ -51,9 +53,11 @@ public sealed partial class EntryEditor : DialogWindow
         if (IsClosed || _services.Vault.Data is not { } data) return;
         var (hosts, pick) = data.HostsFor(NameInput.Text ?? "", Environment);
         var text = HostInput.Text ?? "";
-        if (_id.Length == 0 && (text.Length == 0 || text == _suggestedHost)) text = _suggestedHost = pick ?? "";
+        if (_id.Length == 0 && !_hostTouched) text = pick ?? "";
+        _suggesting = true;
         HostInput.ItemsSource = hosts; // 換選單會清掉文字，所以之後再填
         HostInput.Text = text;
+        _suggesting = false;
     }
 
     void OnGenerate(object? sender, RoutedEventArgs e) => PasswordInput.Text = PasswordGenerator.Create();

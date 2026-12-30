@@ -106,7 +106,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     public (IReadOnlyList<string> Hosts, string? Pick) HostsFor(string name, string? environment)
     {
         var key = EntryKey.Normalize(name);
-        var same = Entries.Where(e => key.Length > 0 && e.Host.Length > 0 && EntryKey.Normalize(e.Name) == key).ToList();
+        var same = Entries.Where(e => key.Length > 0 && !string.IsNullOrWhiteSpace(e.Host) && EntryKey.Normalize(e.Name) == key).ToList();
         var hosts = Distinct(same);
         var here = Distinct(same.Where(e => e.Environment == environment));
         return (hosts, here.Count == 1 ? here[0] : hosts.Count == 1 ? hosts[0] : null);
@@ -142,7 +142,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         var old = oldName is null ? null : FindEnvironment(oldName) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", oldName));
         if (FindEnvironment(env.Name) is { } same && same != old) throw new VaultRuleException(T("已經有「{0}」這個環境", same.Name));
         if (old is null) return this with { Environments = Environments.Add(env) };
-        CredentialEntry Rename(CredentialEntry e) => e.Environment == old.Name ? e with { Environment = env.Name } : e;
+        CredentialEntry Rename(CredentialEntry e) => EntryKey.Normalize(e.Environment) == EntryKey.Normalize(old.Name) ? e with { Environment = env.Name } : e;
         return this with { Entries = [.. Entries.Select(Rename)], Deleted = [.. Deleted.Select(d => d with { Entry = Rename(d.Entry) })], Environments = Environments.Replace(old, env) };
     }
 
