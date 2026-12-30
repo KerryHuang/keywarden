@@ -17,6 +17,7 @@ static class Program
         using var _ = running;
         // 安裝程式正在換檔案，這時啟動會載入新舊混合的檔案；裝完它會重開。先持有上面的再檢查，兩邊才不會同時通過
         if (OperatingSystem.IsWindows() && Mutex.TryOpenExisting("keywarden-installing", out var installing)) { installing.Dispose(); return 0; }
+        if (OperatingSystem.IsMacOS()) MacDisplay.WaitUntilAwake();
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
