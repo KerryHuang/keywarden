@@ -70,6 +70,8 @@ public sealed partial class App : Application
         }
 
         if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(Open);
+        // macOS：視窗關閉後再點 Dock 或 App，不會啟動第二份，而是通知執行中的這一份
+        if (this.TryGetFeature<IActivatableLifetime>() is { } activatable) activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) Open(); };
         updates.ExitRequested += Exit;
         var tray = SetTray(Open, vault.Lock, Exit, () => { Open(); _ = updates.InstallAsync(); });
         updates.Changed += () => tray.Update(updates.Ready);
