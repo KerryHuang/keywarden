@@ -184,11 +184,20 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public void 啟動時清掉換下來的kw()
+    public void 啟動時清掉換下來的舊檔()
     {
-        _a.F.Dir.Write("app/kw.old-20261230.exe", "");
+        _a.F.Dir.Write("app/old-20261230/kw.exe", "");
         _a.F.Dir.Write("app/kw.exe", "");
         UpdateInstaller.RemoveOld(_a.F.Dir["app"]);
-        Assert.Equal(["kw.exe"], Directory.GetFiles(_a.F.Dir["app"]).Select(f => Path.GetFileName(f)!));
+        Assert.Equal(["kw.exe"], Directory.GetFileSystemEntries(_a.F.Dir["app"]).Select(f => Path.GetFileName(f)!));
+    }
+
+    /// <summary>由 scripts/test-*-update 與 test-windows-installer 在準備好的環境執行，平常略過。</summary>
+    [Fact]
+    public void 以真實安裝檔開始更新()
+    {
+        var (file, app) = (Environment.GetEnvironmentVariable("KEYWARDEN_UPDATE_FILE"), Environment.GetEnvironmentVariable("KEYWARDEN_UPDATE_APP"));
+        if (file is null || app is null) Assert.Skip("沒有指定安裝檔");
+        Assert.True(UpdateInstaller.ForCurrentInstall(app)!.Start(file));
     }
 }

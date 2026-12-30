@@ -25,11 +25,11 @@ public sealed record UpdateInstaller(string Suffix, Func<string, bool> Start)
         return directory.EndsWith(".app" + inside, StringComparison.Ordinal) ? directory[..^inside.Length] : null;
     }
 
-    /// <summary>刪除更新時換下來的 kw；還在執行的刪不掉，留到下次。</summary>
+    /// <summary>刪除更新時換下來的舊檔；還在執行的 kw 刪不掉，留到下次。</summary>
     public static void RemoveOld(string directory)
     {
-        foreach (var file in Directory.EnumerateFiles(directory, "kw.old-*.exe"))
-            Try(() => { File.Delete(file); return true; });
+        foreach (var old in Directory.EnumerateDirectories(directory, "old-*"))
+            Try(() => { Directory.Delete(old, true); return true; });
     }
 
     // 參數與 installer\keywarden.iss 一致；新版的安裝程式由舊版啟動，不能改名

@@ -1,9 +1,10 @@
-﻿# 建置 Windows 發布版到 artifacts\win-x64。需要 .NET 10 以上的 SDK。
+﻿# 建置 Windows 發布版，預設到 artifacts\win-x64。需要 .NET 10 以上的 SDK。
+param([string]$Name = 'win-x64')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root 'artifacts\win-x64'
+$out = Join-Path $root "artifacts\$Name"
 
-$kw = Join-Path $root 'artifacts\win-x64-kw'
+$kw = "$out-kw"
 
 if (Get-Process Keywarden, kw -ErrorAction Ignore | Where-Object { $_.Path -and (Split-Path $_.Path) -eq $out }) { throw '請先結束 keywarden 再打包' }
 # 只清內容、保留資料夾：有終端機停在裡面時，資料夾本身刪不掉
