@@ -380,7 +380,7 @@ public sealed class MainWindowTests : IDisposable
         var icons = v.EntryList.GetVisualDescendants().OfType<Button>().ToList();
         Assert.Equal(["複製主機", "複製帳號", "複製密碼", "按住顯示密碼", "編輯", "刪除"], icons.Select(ToolTip.GetTip));
         // 名稱要說得出是哪一筆
-        Assert.All(icons, b => Assert.Equal($"{ToolTip.GetTip(b)} 資料庫 / 測試 / db.example / app", Avalonia.Automation.AutomationProperties.GetName(b)));
+        Assert.All(icons, b => Assert.Equal($"{ToolTip.GetTip(b)} 資料庫 / 測試 / 主機 db.example / 帳號 app", Avalonia.Automation.AutomationProperties.GetName(b)));
     }
 
     [AvaloniaFact]
@@ -446,6 +446,13 @@ public sealed class MainWindowTests : IDisposable
         e.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         await Ui.Until(() => !e.IsVisible);
         Assert.Equal("網路設備", _a.Vault.Data!.Entries[0].Category);
-        Assert.Null(e.CategoryInput.SelectedItem);
+        Assert.Equal((null, 0, ""), (e.CategoryInput.SelectedItem, e.CategoryInput.ItemCount, e.CategoryInput.Text ?? ""));
+    }
+
+    [Fact]
+    public void 主機與帳號交錯留空時按鈕名稱仍不同()
+    {
+        string Name(string host, string account) => new EntryRow(_a.F.Entry(host: host, account: account), "測試", "#107C10").DeleteLabel;
+        Assert.NotEqual(Name("postgres", ""), Name("", "postgres"));
     }
 }

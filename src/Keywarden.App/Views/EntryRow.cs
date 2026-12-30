@@ -24,7 +24,7 @@ public sealed class EntryRow(CredentialEntry entry, string environment, string c
     public string RevealLabel => Label(T("按住顯示密碼"));
     public string EditLabel => Label(T("編輯"));
     public string DeleteLabel => Label(T("刪除"));
-    string Label(string action) => $"{action} {string.Join(" / ", new[] { entry.Name, environment, entry.Host, entry.Account }.Where(t => t.Length > 0))}";
+    string Label(string action) => $"{action} {string.Join(" / ", new[] { entry.Name, environment, HasHost ? $"{T("主機")} {entry.Host}" : "", HasAccount ? $"{T("帳號")} {entry.Account}" : "" }.Where(t => t.Length > 0))}";
     public bool HasHost => entry.Host.Length > 0;
     public bool HasAccount => entry.Account.Length > 0;
     public bool HasPassword => entry.Password.Length > 0;
