@@ -16,7 +16,7 @@ $app = "$work\app"; $exe = "$app\Keywarden.exe"; $password = 'fake password 123'
 New-Item -ItemType Directory $work | Out-Null
 $env:KEYWARDEN_HOME = "$work\home" # 不碰真實的保管檔與金鑰
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-function Get-Run { (Get-ItemProperty $run).PSObject.Properties['Keywarden'].Value }
+function Get-Run { if (Test-Path $run) { (Get-Item $run).GetValue('Keywarden') } } # 全新的電腦可能連機碼都沒有
 $runBefore = Get-Run
 
 function Assert($ok, $what) { if (-not $ok) { throw "失敗：$what" }; Write-Output "通過：$what" }
