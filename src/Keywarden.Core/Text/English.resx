@@ -295,4 +295,7 @@
   <data name="上次備份：{0:yyyy-MM-dd HH:mm:ss}" xml:space="preserve"><value>Last backup: {0:yyyy-MM-dd HH:mm:ss}</value></data>
   <data name="還沒備份" xml:space="preserve"><value>Not backed up yet</value></data>
   <data name="用「{0}」取代目前的保管檔？目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。" xml:space="preserve"><value>Replace the current vault file with “{0}”? The current file is renamed and kept. You’ll need to unlock again and recreate authorizations.</value></data>
+  <data name="新版的資訊不完整，請稍後再試" xml:space="preserve"><value>The new version’s details are incomplete. Try again later</value></data>
+  <data name="下載的檔案和 GitHub 提供的雜湊不符，已刪除" xml:space="preserve"><value>The downloaded file didn’t match the hash from GitHub and was deleted</value></data>
+  <data name="無法連線到 GitHub，請稍後再試" xml:space="preserve"><value>Can’t connect to GitHub. Try again later</value></data>
 </root>

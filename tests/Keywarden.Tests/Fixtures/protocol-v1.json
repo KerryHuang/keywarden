@@ -1,0 +1,21 @@
+{
+  "client": [
+    { "$type": "list", "Environment": null },
+    { "$type": "list", "Environment": "Dev" },
+    {
+      "$type": "run", "Credential": "DB/Dev", "Executable": "C:\\tools\\dotnet.exe", "Arguments": ["run", "中文", ""],
+      "WorkingDirectory": "C:\\work", "Variables": { "DB_PASSWORD": "password" }, "CallerEnvironment": { "PATH": "C:\\tools" }, "Source": "kw 命令列"
+    }
+  ],
+  "server": [
+    { "$type": "list", "Items": [{ "Id": "k7m2pq", "Name": "DB", "Environment": "Dev", "Host": "db.example", "Description": "說明" }] },
+    { "$type": "output", "Error": true, "Data": "AP8K" },
+    { "$type": "exited", "Code": 3 },
+    { "$type": "failed", "Error": 120, "Message": "沒有執行" },
+    { "$type": "failed", "Error": 121, "Message": "已上鎖" },
+    { "$type": "failed", "Error": 122, "Message": "拒絕" },
+    { "$type": "failed", "Error": 123, "Message": "逾時" },
+    { "$type": "failed", "Error": 124, "Message": "找不到" },
+    { "$type": "failed", "Error": 125, "Message": "無效" }
+  ]
+}
