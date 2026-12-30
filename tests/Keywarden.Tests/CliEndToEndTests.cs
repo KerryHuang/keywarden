@@ -49,6 +49,9 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         return (p.ExitCode, await o, await e);
     }
 
+    // 比對完整的值：隨機產生的識別碼也可能剛好有 zz
+    static void AssertNoSecret(string text) { Assert.DoesNotContain("zzaccount", text); Assert.DoesNotContain("zzsecret", text); }
+
     [Fact]
     public async Task App未執行時exit120()
     {
@@ -87,7 +90,7 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         Assert.Contains(_f.Vault.Data!.Entries[0].Id, output);
         Assert.Contains("測試庫", output);
         Assert.DoesNotContain("PRD", output);
-        Assert.DoesNotContain("zz", output);
+        AssertNoSecret(output);
         _f.Vault.Lock();
         Assert.Equal(121, (await Run("list")).Code);
     }
@@ -150,7 +153,7 @@ public sealed class CliEndToEndTests : IAsyncLifetime
         var result = await client.CallToolAsync("list_credentials", cancellationToken: Ct);
         Assert.NotEqual(true, result.IsError);
         Assert.Contains("測試庫", Text(result));
-        Assert.DoesNotContain("zz", Text(result));
+        AssertNoSecret(Text(result));
     }
 
     [Fact]
