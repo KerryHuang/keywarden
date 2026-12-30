@@ -111,6 +111,8 @@ public sealed partial class SettingsView : UserControl
 
     void RefreshFolders() => FolderList.ItemsSource = _services.Backups.Status.Select(BackupRow.From).ToList();
 
+    internal void ClearPasswords() => (CurrentPasswordInput.Text, NewPasswordInput.Text, NewRepeatInput.Text) = ("", "", "");
+
     internal void ShowBackups() => Dispatcher.UIThread.Post(() => BackupPanel.BringIntoView(), DispatcherPriority.Background);
 
     async void Run(Func<Task<string?>> action)
@@ -196,7 +198,7 @@ public sealed partial class SettingsView : UserControl
             try
             {
                 var warning = await Vault.ChangePasswordAsync(current, next);
-                (CurrentPasswordInput.Text, NewPasswordInput.Text, NewRepeatInput.Text) = ("", "", "");
+                ClearPasswords();
                 return warning ?? T("主密碼已變更");
             }
             finally { ChangePasswordButton.IsEnabled = true; }

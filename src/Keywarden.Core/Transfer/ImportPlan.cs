@@ -58,7 +58,10 @@ public sealed record ImportPlan(ImmutableArray<ImportRow> New, ImmutableArray<Im
         {
             if (!choicesByLine.TryGetValue(conflict.Incoming.Line, out var choice))
                 throw new InvalidOperationException(T("第 {0} 列還沒選擇覆蓋或略過", conflict.Incoming.Line));
-            if (choice == ConflictChoice.Overwrite) result = result.Upsert(conflict.Incoming.Entry with { Id = conflict.Existing.Id });
+            if (choice != ConflictChoice.Overwrite) continue;
+            var entry = conflict.Incoming.Entry;
+            // 舊檔案沒有類別，空白不代表要清掉
+            result = result.Upsert(entry with { Id = conflict.Existing.Id, Category = string.IsNullOrWhiteSpace(entry.Category) ? conflict.Existing.Category : entry.Category });
         }
         return New.Aggregate(result, (d, r) => d.Upsert(r.Entry with { Id = "" }));
     }

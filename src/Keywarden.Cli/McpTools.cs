@@ -13,7 +13,7 @@ sealed class McpTools
     const int MaxOutput = 100_000;
 
     // 工具說明是給 AI 看的，固定用英文；回傳的訊息跟著使用者的語言設定
-    [McpServerTool(Name = "list_credentials", ReadOnly = true), Description("Lists the credentials kept in keywarden: id, name, environment, host and description only. Accounts and passwords are not included, and no other tool returns them.")]
+    [McpServerTool(Name = "list_credentials", ReadOnly = true), Description("Lists the credentials kept in keywarden: id, name, environment, host, description and category only. Accounts and passwords are not included, and no other tool returns them.")]
     public static async Task<CallToolResult> List([Description("Only list this environment, e.g. Staging. Omit for all.")] string? environment = null, CancellationToken cancel = default)
     {
         BrokerClient.UseLanguageSetting();

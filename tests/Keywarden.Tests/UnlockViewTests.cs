@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Headless.XUnit;
 using Keywarden.App;
 using Keywarden.App.Views;
@@ -54,7 +56,8 @@ public sealed class UnlockViewTests : IDisposable
         _a.F.CreateFile(_a.F.Entry());
         var v = Show();
         v.PasswordInput.Text = Password;
-        Ui.Click(v.SubmitButton);
+        // 不用 Ui.Click：它會處理排隊的工作，快的電腦可能在檢查前就解鎖完成
+        v.SubmitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.False(v.SubmitButton.IsEffectivelyEnabled);
         Assert.True(string.IsNullOrEmpty(v.PasswordInput.Text));
         await Ui.Until(() => _a.Window.Content is VaultView);

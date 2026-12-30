@@ -122,7 +122,8 @@ public sealed class CommandRunnerTests : IDisposable
         var pids = File.ReadAllText(_dir["pids"]).Split(' ').Select(int.Parse).ToList();
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        await Task.Delay(300, Ct);
+        // 電腦忙的時候程序要多一點時間才會消失
+        for (var i = 0; i < 50 && Process.GetProcesses().Any(p => pids.Contains(p.Id)); i++) await Task.Delay(100, Ct);
         Assert.DoesNotContain(Process.GetProcesses(), p => pids.Contains(p.Id));
     }
 

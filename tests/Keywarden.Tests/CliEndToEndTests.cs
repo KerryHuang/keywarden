@@ -85,8 +85,12 @@ public sealed class CliEndToEndTests : IAsyncLifetime
     public async Task list列出識別碼但不含帳號密碼()
     {
         Serve();
+        var entry = _f.Vault.Data!.Entries.Single(e => e.Environment == "Staging");
+        _f.Vault.Save(_f.Vault.Data!.Upsert(entry with { Category = "SQL" }));
         var (code, output, _) = await Run("list", "--env", "Staging");
         Assert.Equal(0, code);
+        // 類別只能加在最後，既有腳本會依位置取前四欄
+        Assert.Equal(["識別碼\t名稱/環境\t主機\t說明\t類別", $"{entry.Id}\t{entry.Name}/Staging\t{entry.Host}\t{entry.Description}\tSQL"], output.TrimEnd().ReplaceLineEndings("\n").Split('\n'));
         Assert.Contains(_f.Vault.Data!.Entries[0].Id, output);
         Assert.Contains("測試庫", output);
         Assert.DoesNotContain("PRD", output);

@@ -135,7 +135,8 @@
   <data name="顯示" xml:space="preserve"><value>Show</value></data>
   <data name="按住顯示密碼" xml:space="preserve"><value>Hold to show the password</value></data>
   <data name="說明" xml:space="preserve"><value>Description</value></data>
-  <data name="AI 看得到這一欄，不要寫密碼" xml:space="preserve"><value>AI can read this field. Don’t write passwords here</value></data>
+  <data name="類別" xml:space="preserve"><value>Category</value></data>
+  <data name="AI 看得到類別與說明，不要寫密碼" xml:space="preserve"><value>AI can see the category and description. Don’t put passwords here.</value></data>
   <data name="儲存" xml:space="preserve"><value>Save</value></data>
   <data name="新增帳密" xml:space="preserve"><value>Add credential</value></data>
   <data name="編輯帳密" xml:space="preserve"><value>Edit credential</value></data>
@@ -152,7 +153,7 @@
   <data name="已匯出 {0} 筆到 {1}" xml:space="preserve"><value>Credentials exported: {0}, to {1}</value></data>
   <data name="匯入" xml:space="preserve"><value>Import</value></data>
   <data name="這個檔案的密碼" xml:space="preserve"><value>Password for this file</value></data>
-  <data name="以下項目已存在。覆蓋會換掉密碼與說明。" xml:space="preserve"><value>These already exist. Overwriting replaces the password and description.</value></data>
+  <data name="以下項目已存在。覆蓋會換掉密碼、說明與類別。" xml:space="preserve"><value>These already exist. Overwriting replaces the password, description and category.</value></data>
   <data name="套用到其餘全部" xml:space="preserve"><value>Apply to all</value></data>
   <data name="略過" xml:space="preserve"><value>Skip</value></data>
   <data name="覆蓋" xml:space="preserve"><value>Overwrite</value></data>
@@ -221,10 +222,8 @@
   <data name="匯出備份" xml:space="preserve"><value>Export a backup</value></data>
   <data name="知道了" xml:space="preserve"><value>Got it</value></data>
   <data name="加入帳密後，請匯出一份加密備份，和主密碼分開放在別的地方。" xml:space="preserve"><value>After adding credentials, export an encrypted backup and keep it somewhere else, apart from the master password.</value></data>
-  <data name="＋ 新增" xml:space="preserve"><value>+ Add</value></data>
-  <data name="搜尋名稱、主機、帳號、說明" xml:space="preserve"><value>Search name, host, account, description</value></data>
+  <data name="搜尋名稱、類別、主機、帳號、說明" xml:space="preserve"><value>Search name, category, host, account, description</value></data>
   <data name="名稱" xml:space="preserve"><value>Name</value></data>
-  <data name="複製" xml:space="preserve"><value>Copy</value></data>
   <data name="複製主機" xml:space="preserve"><value>Copy host</value></data>
   <data name="複製帳號" xml:space="preserve"><value>Copy account</value></data>
   <data name="複製密碼" xml:space="preserve"><value>Copy password</value></data>
@@ -236,7 +235,6 @@
   <data name="使用紀錄" xml:space="preserve"><value>Activity</value></data>
   <data name="授權" xml:space="preserve"><value>Authorizations</value></data>
   <data name="設定" xml:space="preserve"><value>Settings</value></data>
-  <data name="全部" xml:space="preserve"><value>All</value></data>
   <data name="已複製主機" xml:space="preserve"><value>Host copied</value></data>
   <data name="已複製帳號" xml:space="preserve"><value>Account copied</value></data>
   <data name="已複製密碼，30 秒後清空剪貼簿" xml:space="preserve"><value>Password copied. The clipboard will be cleared in 30 seconds</value></data>
@@ -315,4 +313,12 @@
   <data name="不是從安裝位置執行，不會檢查更新" xml:space="preserve"><value>Not running from an installed location, so updates aren’t checked</value></data>
   <data name="正在檢查…" xml:space="preserve"><value>Checking…</value></data>
   <data name="已是最新版" xml:space="preserve"><value>You’re on the latest version</value></data>
+  <data name="全部帳密" xml:space="preserve"><value>All credentials</value></data>
+  <data name="未分類" xml:space="preserve"><value>Uncategorized</value></data>
+  <data name="新增" xml:space="preserve"><value>Add</value></data>
+  <data name="資料庫" xml:space="preserve"><value>Database</value></data>
+  <data name="作業系統" xml:space="preserve"><value>Operating system</value></data>
+  <data name="網站" xml:space="preserve"><value>Website</value></data>
+  <data name="可以選，也可以自己輸入" xml:space="preserve"><value>Choose one or type your own</value></data>
+  <data name="CSV 的欄位標題混用了兩種語言：{0}" xml:space="preserve"><value>The CSV mixes column headers from two languages: {0}</value></data>
 </root>

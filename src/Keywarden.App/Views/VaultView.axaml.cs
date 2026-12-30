@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -11,7 +13,10 @@ public sealed partial class VaultView : UserControl
 {
     readonly Services _services;
     EntryRow? _revealed;
-    string? _environment; // 篩選中的環境原名；null 表示全部
+    Button? _revealButton;
+    bool _discarded;
+    // 篩選中的環境原名與類別；null 表示全部，類別的空字串表示未分類
+    string? _environment, _category;
 
     internal SettingsView Settings { get; }
     internal AuditView Audit { get; }
@@ -32,10 +37,22 @@ public sealed partial class VaultView : UserControl
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;
         // 按住才顯示：Button 會自己處理滑鼠事件，所以在外層先攔
         AddHandler(PointerPressedEvent, OnRevealPressed, RoutingStrategies.Tunnel, true);
+        AddHandler(PointerMovedEvent, (_, e) => { if (_revealButton is { } b && !new Rect(b.Bounds.Size).Contains(e.GetPosition(b))) HideRevealed(); }, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
         AddHandler(PointerCaptureLostEvent, (_, _) => HideRevealed(), RoutingStrategies.Bubble | RoutingStrategies.Direct, true);
+        AddHandler(KeyDownEvent, (_, e) => { if (e.Key is Key.Space or Key.Enter) Reveal(e.Source); }, RoutingStrategies.Tunnel, true);
+        AddHandler(KeyUpEvent, (_, _) => HideRevealed(), RoutingStrategies.Tunnel, true);
+        AddHandler(LostFocusEvent, (_, e) => { if (e.Source == _revealButton) HideRevealed(); }, RoutingStrategies.Bubble, true);
+        // 按住按鍵時切到別的視窗，收不到放開
+        void OnDeactivated(object? sender, EventArgs e) => HideRevealed();
+        Window? window = null;
+        AttachedToVisualTree += (_, _) => { window = TopLevel.GetTopLevel(this) as Window; if (window is not null) window.Deactivated += OnDeactivated; };
+        DetachedFromVisualTree += (_, _) => { if (window is not null) window.Deactivated -= OnDeactivated; window = null; };
+        // 視窗太窄時讓出說明欄，內容改看名稱的提示
+        SizeChanged += (_, e) => Layout.Classes.Set("narrow", e.NewSize.Width < 1000);
         RefreshAll();
         Tabs.SelectedIndex = tab;
+        ShowSelection();
     }
 
     VaultData Data => _services.Vault.Data ?? throw new InvalidOperationException(T("已上鎖"));
@@ -57,43 +74,98 @@ public sealed partial class VaultView : UserControl
     void RefreshAll()
     {
         var names = Data.EnvironmentNames;
-        var selected = names.ToList().IndexOf(_environment ?? "") + 1; // 第 0 項是「全部」，找不到也回到它
-        EnvironmentFilter.ItemsSource = names.Select(n => EnvironmentNames.Display(n, names)).Prepend(T("全部")).ToList();
-        EnvironmentFilter.SelectedIndex = selected;
-        _environment = selected == 0 ? null : names[selected - 1];
+        AllCount.Text = Data.Entries.Length.ToString();
+        AutomationProperties.SetName(AllButton, $"{T("全部帳密")} {AllCount.Text}");
+        EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
+        var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Search("", null, c).Count())).ToList();
+        if (Data.Search("", null, "").Count() is > 0 and var none) categories.Add(new("", T("未分類"), none));
+        CategoryNav.ItemsSource = categories;
+        CategoryTitle.IsVisible = categories.Count > 0;
+        // 篩選中的項目可能剛被改名或刪除
+        if (names.All(n => n != _environment)) _environment = null;
+        if (_category is not null)
+        {
+            _category = categories.FirstOrDefault(c => EntryKey.Normalize(c.Value) == EntryKey.Normalize(_category))?.Value;
+            if (_category is null) _environment = null; // 只留環境的話，可能剩下空清單
+        }
+        ShowSelection();
         RefreshList();
+    }
+
+    void ShowSelection()
+    {
+        var list = Tabs.SelectedIndex == 0;
+        foreach (var i in CategoryNav.Items.Cast<NavItem>()) i.IsSelected = list && i.Value == _category;
+        foreach (var i in EnvironmentNav.Items.Cast<NavItem>()) i.IsSelected = list && i.Value == _environment;
+        AllButton.Classes.Set("selected", list && _category is null && _environment is null);
+        AuditButton.Classes.Set("selected", Tabs.SelectedIndex == 1);
+        AuthorizationButton.Classes.Set("selected", Tabs.SelectedIndex == 2);
+        SettingsButton.Classes.Set("selected", Tabs.SelectedIndex == 3);
+    }
+
+    void OnAll(object? sender, RoutedEventArgs e) => Filter(null, null);
+    void OnCategoryNav(object? sender, RoutedEventArgs e) => Filter(Toggle(sender, _category), _environment);
+    void OnEnvironmentNav(object? sender, RoutedEventArgs e) => Filter(_category, Toggle(sender, _environment));
+
+    /// <summary>再點一次取消；從其他頁點過來時只是回到清單。</summary>
+    string? Toggle(object? sender, string? current) =>
+        ((NavItem)((Control)sender!).DataContext!).Value is var value && value == current && Tabs.SelectedIndex == 0 ? null : value;
+
+    void Filter(string? category, string? environment)
+    {
+        if (_services.Vault.Data is null) return;
+        (_category, _environment) = (category, environment);
+        Tabs.SelectedIndex = 0;
+        ShowSelection();
+        RefreshList();
+    }
+
+    void OnAudit(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
+    void OnAuthorizations(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 2;
+    void OnSettings(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 3;
+
+    // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
+    void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) ShowSelection(); }
+
+    /// <summary>上鎖或換掉這個畫面時呼叫。還沒結束的 await 可能讓畫面留在記憶體，所以先清掉內容。</summary>
+    internal void Discard()
+    {
+        _discarded = true;
+        HideRevealed();
+        EntryList.ItemsSource = CategoryNav.ItemsSource = EnvironmentNav.ItemsSource = null;
+        Audit.List.ItemsSource = Authorizations.List.ItemsSource = null;
+        SearchInput.Text = "";
+        Settings.ClearPasswords();
+        (_category, _environment) = (null, null);
     }
 
     void RefreshList()
     {
         HideRevealed();
         var order = Data.Environments.Select((e, i) => (e, i)).ToDictionary(x => x.e.Name, x => x);
-        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", _environment)
+        EntryList.ItemsSource = Data.Search(SearchInput.Text ?? "", _environment, _category)
             .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(e => order[e.Environment].i).ThenBy(e => e.Host, StringComparer.OrdinalIgnoreCase)
             .Select(e => new EntryRow(e, EnvironmentNames.Display(e.Environment, Data.EnvironmentNames), order[e.Environment].e.Color)).ToList();
         EmptyPanel.IsVisible = Data.Entries.IsEmpty;
         NoMatchText.IsVisible = !Data.Entries.IsEmpty && EntryList.ItemCount == 0;
     }
 
-    void OnFilterChanged(object? sender, RoutedEventArgs e)
-    {
-        // 更換選項時會先送來 -1，等選好再更新
-        if (_services.Vault.Data is not { } data || EnvironmentFilter.SelectedIndex < 0) return;
-        _environment = EnvironmentFilter.SelectedIndex == 0 ? null : data.Environments[EnvironmentFilter.SelectedIndex - 1].Name;
-        RefreshList();
-    }
+    void OnSearchChanged(object? sender, RoutedEventArgs e) { if (!_discarded && _services.Vault.Data is not null) RefreshList(); }
 
-    void OnRevealPressed(object? sender, PointerPressedEventArgs e)
+    void OnRevealPressed(object? sender, PointerPressedEventArgs e) => Reveal(e.Source);
+
+    void Reveal(object? source)
     {
-        if ((e.Source as Avalonia.Visual)?.FindAncestorOfType<Button>(true) is not { Name: "Reveal", DataContext: EntryRow row }) return;
-        _revealed = row;
+        if ((source as Visual)?.FindAncestorOfType<Button>(true) is not { Name: "Reveal", DataContext: EntryRow row } button) return;
+        HideRevealed(); // 觸控可以同時按兩列
+        (_revealed, _revealButton) = (row, button);
         row.Revealed = true;
     }
 
     void HideRevealed()
     {
         if (_revealed is { } row) row.Revealed = false;
-        _revealed = null;
+        (_revealed, _revealButton) = (null, null);
     }
 
     static CredentialEntry Entry(object? sender) => ((EntryRow)((Control)sender!).DataContext!).Entry;
@@ -113,20 +185,20 @@ public sealed partial class VaultView : UserControl
 
     async void Edit(CredentialEntry? entry)
     {
-        if (await new EntryEditor(_services, entry, _environment).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
+        if (await new EntryEditor(_services, entry, _environment, _category).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
     }
 
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         var entry = Entry(sender);
-        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _services.Vault.Data is null) return;
+        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _discarded) return;
         try { _services.Vault.Save(Data.Remove(entry.Id)); Changed(T("已刪除")); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
     }
 
     async void OnImport(object? sender, RoutedEventArgs e)
     {
-        if (await _services.Files.OpenAsync(Owner) is not { } path || _services.Vault.Data is null) return;
+        if (await _services.Files.OpenAsync(Owner) is not { } path || _discarded) return;
         if (await new ImportDialog(_services, path).ShowDialog<string?>(Owner) is { } message) Changed(message);
     }
 
@@ -137,7 +209,7 @@ public sealed partial class VaultView : UserControl
 
     void Changed(string message)
     {
-        if (_services.Vault.Data is null) return;
+        if (_discarded) return;
         RefreshAll();
         Settings.Refresh();
         StatusText.Text = message;

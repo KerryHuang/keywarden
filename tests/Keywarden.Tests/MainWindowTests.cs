@@ -3,10 +3,13 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Keywarden.App;
 using Keywarden.App.Views;
+using Keywarden.Core.Vault;
 
 namespace Keywarden.Tests;
 
@@ -30,7 +33,7 @@ public sealed class MainWindowTests : IDisposable
         var v = await _a.ShowUnlocked(_a.F.Entry("NP", "Dev", "np.example"), _a.F.Entry("DB", "Dev"), _a.F.Entry("DB", "PRD"));
         Assert.Equal(["DB/PRD", "DB/Dev", "NP/Dev"], Rows(v).Select(r => $"{r.Entry.Name}/{r.Entry.Environment}"));
         v.SearchInput.Text = "db";
-        v.EnvironmentFilter.SelectedIndex = 3; // 全部、PRD、Staging、Dev
+        Ui.Click(Ui.Nav(v.EnvironmentNav, "開發"));
         Assert.Equal(("DB", "Dev"), (Assert.Single(Rows(v)).Entry.Name, Rows(v)[0].Entry.Environment));
     }
 
@@ -46,13 +49,94 @@ public sealed class MainWindowTests : IDisposable
     public async Task 按住才顯示密碼放開就遮住()
     {
         var v = await _a.ShowUnlocked(_a.F.Entry());
-        var button = Ui.Button(v.EntryList, "顯示");
+        var button = Ui.Button(v.EntryList, "按住顯示密碼");
         var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), _a.Window)!.Value;
+        v.SearchInput.Focus();
         _a.Window.MouseDown(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
         Assert.Equal("zzsecret", Rows(v)[0].PasswordText);
-        _a.Window.MouseUp(new Point(5, 5), MouseButton.Left); // 移到別處放開也要遮住
+        _a.Window.MouseUp(at, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         Assert.NotEqual("zzsecret", Rows(v)[0].PasswordText);
+        _a.Window.MouseDown(at, MouseButton.Left);
+        _a.Window.MouseMove(new Point(5, 5), RawInputModifiers.LeftMouseButton); // 還按著，但已經移開
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotEqual("zzsecret", Rows(v)[0].PasswordText);
+        _a.Window.MouseUp(new Point(5, 5), MouseButton.Left);
+    }
+
+    [AvaloniaTheory, InlineData(PhysicalKey.Space), InlineData(PhysicalKey.Enter)]
+    public async Task 鍵盤按住也能顯示密碼(PhysicalKey key)
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        Ui.Button(v.EntryList, "按住顯示密碼").Focus(NavigationMethod.Tab);
+        _a.Window.KeyPressQwerty(key, RawInputModifiers.None);
+        Assert.Equal("zzsecret", Rows(v)[0].PasswordText);
+        _a.Window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        Assert.NotEqual("zzsecret", Rows(v)[0].PasswordText);
+        _a.Window.KeyPressQwerty(key, RawInputModifiers.None);
+        v.SearchInput.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotEqual("zzsecret", Rows(v)[0].PasswordText);
+    }
+
+    [AvaloniaFact]
+    public async Task 上鎖後舊畫面不留帳密()
+    {
+        var v = await _a.ShowUnlocked(In("SQL"));
+        v.SearchInput.Text = "db";
+        Dispatcher.UIThread.RunJobs();
+        (v.Settings.CurrentPasswordInput.Text, v.Settings.NewPasswordInput.Text, v.Settings.NewRepeatInput.Text) = ("a", "b", "c");
+        _a.Vault.Lock();
+        _a.View<UnlockView>();
+        Assert.Equal("", v.Settings.CurrentPasswordInput.Text + v.Settings.NewPasswordInput.Text + v.Settings.NewRepeatInput.Text);
+        Assert.Equal((0, 0, 0, ""), (v.EntryList.ItemCount, v.CategoryNav.ItemCount, v.EnvironmentNav.ItemCount, v.SearchInput.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task 類別消失時連環境篩選一起解除()
+    {
+        var v = await _a.ShowUnlocked(In("SQL", "A", "Dev"), In("網站", "B", "PRD"));
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        Ui.Click(Ui.Nav(v.EnvironmentNav, "開發"));
+        var e = await OpenEditor(v);
+        e.CategoryInput.Text = "網站";
+        Ui.Click(e.SaveButton);
+        await Ui.Until(() => Rows(v).Count == 2);
+        Assert.Contains("selected", v.AllButton.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task 只改類別大小寫時仍停在該類別()
+    {
+        var v = await _a.ShowUnlocked(In("sql", "A"), In("網站", "B"));
+        Ui.Click(Ui.Nav(v.CategoryNav, "sql"));
+        var e = await OpenEditor(v);
+        e.CategoryInput.Text = "SQL";
+        Ui.Click(e.SaveButton);
+        await Ui.Until(() => Ui.Items(v.CategoryNav).Any(i => i.Text == "SQL"));
+        Assert.Contains("selected", Ui.Nav(v.CategoryNav, "SQL").Classes);
+        Assert.Single(Rows(v));
+    }
+
+    [AvaloniaFact]
+    public async Task 類別可用鍵盤輸入並按Enter儲存()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenEditor(v);
+        e.CategoryInput.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+        e.KeyTextInput("網路設備");
+        e.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await Ui.Until(() => !e.IsVisible);
+        Assert.Equal("網路設備", _a.Vault.Data!.Entries[0].Category);
+        Assert.Equal((0, ""), (e.CategoryInput.ItemCount, e.CategoryInput.Text ?? ""));
+        e = await OpenEditor(v);
+        e.CategoryInput.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+        e.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.Control);
+        e.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+        e.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await Ui.Until(() => !e.IsVisible);
+        Assert.Equal("", _a.Vault.Data!.Entries[0].Category);
     }
 
     [AvaloniaFact]
@@ -83,7 +167,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.True(v.EmptyPanel.IsVisible && v.EmptyImportButton.IsEffectivelyVisible);
         Ui.Click(v.EmptyAddButton);
         var e = Ui.Dialog<EntryEditor>(_a.Window);
-        Assert.Contains("AI 看得到這一欄，不要寫密碼", e.DescriptionHint.Text);
+        Assert.Contains("AI 看得到類別與說明，不要寫密碼", e.DescriptionHint.Text);
         (e.NameInput.Text, e.HostInput.Text, e.AccountInput.Text, e.PasswordInput.Text) = ("OL", "ol.example", "me", " p ");
         e.EnvironmentInput.SelectedItem = "測試";
         Ui.Click(e.SaveButton);
@@ -204,5 +288,171 @@ public sealed class MainWindowTests : IDisposable
         e.MouseUp(new Point(5, 5), MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal('●', e.PasswordInput.PasswordChar);
+    }
+
+    CredentialEntry In(string category, string name = "資料庫", string env = "Staging") => _a.F.Entry(name, env) with { Category = category };
+    static IEnumerable<string> Names(VaultView v) => Rows(v).Select(r => $"{r.Entry.Name}/{r.Entry.Environment}");
+
+    [AvaloniaFact]
+    public async Task 類別與環境同時篩選再點一次取消()
+    {
+        var v = await _a.ShowUnlocked(In("SQL", "A"), In("SQL", "B", "Dev"), In("網站", "C", "Dev"), In("", "D"));
+        var nav = Ui.Items(v.CategoryNav).Select(i => (i.Text, i.Count)).ToList();
+        Assert.Equal(("未分類", 1), nav[^1]);
+        Assert.Equivalent(new[] { ("SQL", 2), ("網站", 1) }, nav[..^1], strict: true); // 順序依電腦的語言而定
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        Ui.Click(Ui.Nav(v.EnvironmentNav, "開發"));
+        Assert.Equal(["B/Dev"], Names(v));
+        Assert.Contains("selected", Ui.Nav(v.CategoryNav, "SQL").Classes);
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        Assert.Equal(["B/Dev", "C/Dev"], Names(v));
+        Ui.Click(v.AllButton);
+        Assert.Equal(4, Rows(v).Count);
+        Ui.Click(Ui.Nav(v.CategoryNav, "未分類"));
+        Assert.Equal(["D/Staging"], Names(v));
+    }
+
+    [AvaloniaFact]
+    public async Task 從其他頁點類別會回到清單且不取消篩選()
+    {
+        var v = await _a.ShowUnlocked(In("SQL", "A"), In("網站", "B"));
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        Ui.Click(v.SettingsButton);
+        Assert.Equal(3, v.Tabs.SelectedIndex);
+        Assert.DoesNotContain("selected", Ui.Nav(v.CategoryNav, "SQL").Classes);
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        Assert.Equal((0, "A/Staging"), (v.Tabs.SelectedIndex, Assert.Single(Names(v))));
+    }
+
+    [AvaloniaFact]
+    public async Task 都沒填類別時只列未分類且筆數不隨搜尋改變()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry(), _a.F.Entry("NP"));
+        Assert.Equal(("未分類", 2), Ui.Items(v.CategoryNav).Select(i => (i.Text, i.Count)).Single());
+        v.SearchInput.Text = "np";
+        await Ui.Until(() => Rows(v).Count == 1);
+        Assert.Equal(("全部帳密 2", "全部帳密 2"), (Avalonia.Automation.AutomationProperties.GetName(v.AllButton), $"全部帳密 {v.AllCount.Text}"));
+        Assert.Equal((2, "2"), (Ui.Items(v.EnvironmentNav).Single(i => i.Value == "Staging").Count, v.AllCount.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task 自訂類別存檔後出現在左側與選單()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenEditor(v);
+        Assert.Equal(["資料庫", "作業系統", "網站"], e.CategoryInput.Items.Cast<string>());
+        e.CategoryInput.Text = " 網路設備 ";
+        Ui.Click(e.SaveButton);
+        await Ui.Until(() => Ui.Items(v.CategoryNav).Any(i => i.Text == "網路設備"));
+        Ui.Click(Ui.Nav(v.CategoryNav, "網路設備"));
+        Ui.Click(v.AddButton);
+        var add = Ui.Dialog<EntryEditor>(_a.Window);
+        Assert.Contains("網路設備", add.CategoryInput.Items.Cast<string>());
+        Assert.Equal("網路設備", add.CategoryInput.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 從選單選類別也會存檔()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenEditor(v);
+        e.CategoryInput.SelectedItem = "作業系統";
+        Ui.Click(e.SaveButton);
+        Assert.Equal("作業系統", _a.Vault.Data!.Entries[0].Category);
+    }
+
+    [AvaloniaFact]
+    public async Task 篩選中的類別消失後回到全部()
+    {
+        var v = await _a.ShowUnlocked(In("SQL", "A"), In("網站", "B"));
+        Ui.Click(Ui.Nav(v.CategoryNav, "SQL"));
+        var e = await OpenEditor(v);
+        e.CategoryInput.Text = "網站";
+        Ui.Click(e.SaveButton);
+        await Ui.Until(() => Rows(v).Count == 2);
+        Assert.Contains("selected", v.AllButton.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task 圖示按鈕都有名稱與提示()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var icons = v.EntryList.GetVisualDescendants().OfType<Button>().ToList();
+        Assert.Equal(["複製主機", "複製帳號", "複製密碼", "按住顯示密碼", "編輯", "刪除"], icons.Select(ToolTip.GetTip));
+        // 名稱要說得出是哪一筆
+        Assert.All(icons, b => Assert.Equal($"{ToolTip.GetTip(b)} 資料庫 / 測試 / 主機 db.example / 帳號 app", Avalonia.Automation.AutomationProperties.GetName(b)));
+    }
+
+    [AvaloniaFact]
+    public async Task 視窗太窄時隱藏說明欄()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry(description: "唯讀"));
+        Assert.True(v.DescriptionTitle.IsVisible);
+        _a.Window.Width = 860;
+        await Ui.Until(() => !v.DescriptionTitle.IsVisible);
+        Assert.Contains("唯讀", Rows(v)[0].NameTip);
+    }
+
+    [AvaloniaFact]
+    public async Task 類別很多時仍按得到上鎖()
+    {
+        var v = await _a.ShowUnlocked([.. Enumerable.Range(0, 30).Select(i => In($"類別 {i} 很長很長很長很長的名稱", $"n{i}"))]);
+        _a.Window.Height = 440;
+        Dispatcher.UIThread.RunJobs();
+        var bottom = v.LockButton.TranslatePoint(new Point(0, v.LockButton.Bounds.Height), _a.Window)!.Value.Y;
+        Assert.InRange(bottom, 1, _a.Window.ClientSize.Height);
+        Assert.InRange(Ui.Nav(v.CategoryNav, "類別 0 很長很長很長很長的名稱").Bounds.Width, 1, 200);
+        var center = v.LockButton.TranslatePoint(new Point(20, v.LockButton.Bounds.Height / 2), _a.Window)!.Value;
+        _a.Window.MouseDown(center, MouseButton.Left);
+        _a.Window.MouseUp(center, MouseButton.Left);
+        _a.View<UnlockView>();
+    }
+
+    [AvaloniaTheory, InlineData("Light"), InlineData("Dark")]
+    public void 文字對比至少四點五(string theme)
+    {
+        Color Of(string key) => Application.Current!.TryGetResource(key, theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light, out var b) ? ((ISolidColorBrush)b!).Color : throw new KeyNotFoundException(key);
+        static double L(Color c) { double F(byte v) => v / 255.0 is var x && x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); return .2126 * F(c.R) + .7152 * F(c.G) + .0722 * F(c.B); }
+        void Check(string text, string back)
+        {
+            var (a, b) = (L(Of(text)), L(Of(back)));
+            Assert.True((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, $"{theme}：{text} 對 {back}");
+        }
+        foreach (var back in new[] { "WindowBrush", "SideBrush", "SelectedBrush", "HoverBrush", "NoticeBrush" }) Check("TextBrush", back);
+        foreach (var back in new[] { "WindowBrush", "SideBrush", "SelectedBrush", "HoverBrush" }) Check("HintBrush", back);
+        Check("ErrorBrush", "WindowBrush");
+        Check("PrimaryTextBrush", "PrimaryBrush");
+        Check("PrimaryTextBrush", "PrimaryHoverBrush");
+        Check("SelectionTextBrush", "SelectionBackBrush");
+    }
+
+    [AvaloniaFact]
+    public async Task 打開類別選單點選後按Esc不會存檔()
+    {
+        var v = await _a.ShowUnlocked(In("網路設備"));
+        var e = await OpenEditor(v);
+        e.CategoryInput.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+        e.KeyPressQwerty(PhysicalKey.F4, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(e.CategoryInput.IsDropDownOpen);
+        Assert.All(Enumerable.Range(0, 4), i => Assert.True(e.CategoryInput.ContainerFromIndex(i)?.IsEffectivelyVisible));
+        var item = e.CategoryInput.ContainerFromIndex(1)!;
+        var root = TopLevel.GetTopLevel(item)!;
+        var at = item.TranslatePoint(new Point(10, item.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(at, MouseButton.Left);
+        root.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((false, "作業系統", true), (e.CategoryInput.IsDropDownOpen, e.CategoryInput.Text, e.IsVisible));
+        e.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await Ui.Until(() => !e.IsVisible);
+        Assert.Equal("網路設備", _a.Vault.Data!.Entries[0].Category);
+        Assert.Equal((null, 0, ""), (e.CategoryInput.SelectedItem, e.CategoryInput.ItemCount, e.CategoryInput.Text ?? ""));
+    }
+
+    [Fact]
+    public void 主機與帳號交錯留空時按鈕名稱仍不同()
+    {
+        string Name(string host, string account) => new EntryRow(_a.F.Entry(host: host, account: account), "測試", "#107C10").DeleteLabel;
+        Assert.NotEqual(Name("postgres", ""), Name("", "postgres"));
     }
 }

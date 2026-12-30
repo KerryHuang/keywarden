@@ -19,7 +19,11 @@ public sealed record RunCommand(string Credential, string Executable, string[] A
 [JsonPolymorphic, JsonDerivedType(typeof(CredentialList), "list"), JsonDerivedType(typeof(Output), "output"),
  JsonDerivedType(typeof(Exited), "exited"), JsonDerivedType(typeof(Failed), "failed")]
 public abstract record ServerMessage;
-public sealed record CredentialInfo(string Id, string Name, string Environment, string Host, string Description);
+public sealed record CredentialInfo(string Id, string Name, string Environment, string Host, string Description)
+{
+    /// <summary>不放在建構子：舊版送來的訊息沒有這個欄位。</summary>
+    public string Category { get; init; } = "";
+}
 public sealed record CredentialList(CredentialInfo[] Items) : ServerMessage;
 public sealed record Output(bool Error, byte[] Data) : ServerMessage;
 public sealed record Exited(int Code) : ServerMessage;

@@ -82,7 +82,7 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
             throw new Refused(BrokerError.NotFound, T("沒有「{0}」這個環境，可用的有：{1}", wanted, string.Join(T("、"), data.EnvironmentNames)));
         return new CredentialList([.. data.Entries.Where(e => list.Environment is null || Same(e.Environment, list.Environment))
             .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Environment, StringComparer.OrdinalIgnoreCase)
-            .Select(e => new CredentialInfo(e.Id, e.Name, e.Environment, e.Host, e.Description))]);
+            .Select(e => new CredentialInfo(e.Id, e.Name, e.Environment, e.Host, e.Description) { Category = e.Category })]);
     }
 
     /// <summary>已允許的要求。密碼取自決定當下的保管檔。</summary>
