@@ -9,7 +9,7 @@ public interface IKeyStore
     void Delete();
 }
 
-public sealed class KeyStoreException(string message, int code) : Exception($"{message}（代碼 {code}）")
+public sealed class KeyStoreException(string message, int code) : Exception(T("{0}（代碼 {1}）", message, code))
 {
     public int Code => code;
 }
@@ -19,5 +19,5 @@ public static class KeyStores
     public static IKeyStore ForCurrentPlatform(string service) =>
         OperatingSystem.IsWindows() ? new WindowsKeyStore(service)
         : OperatingSystem.IsMacOS() ? new MacKeyStore(service)
-        : throw new PlatformNotSupportedException("只支援 Windows 與 macOS");
+        : throw new PlatformNotSupportedException(T("只支援 Windows 與 macOS"));
 }

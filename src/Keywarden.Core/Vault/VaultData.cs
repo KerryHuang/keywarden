@@ -43,12 +43,12 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     /// <summary>Id 為空字串表示新增，否則更新既有的那一筆。</summary>
     public VaultData Upsert(CredentialEntry entry)
     {
-        if (string.IsNullOrWhiteSpace(entry.Name)) throw new VaultRuleException("名稱不能空白");
-        if (string.IsNullOrWhiteSpace(entry.Environment)) throw new VaultRuleException("環境不能空白");
-        var env = FindEnvironment(entry.Environment) ?? throw new VaultRuleException($"沒有「{entry.Environment.Trim()}」這個環境");
+        if (string.IsNullOrWhiteSpace(entry.Name)) throw new VaultRuleException(T("名稱不能空白"));
+        if (string.IsNullOrWhiteSpace(entry.Environment)) throw new VaultRuleException(T("環境不能空白"));
+        var env = FindEnvironment(entry.Environment) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", entry.Environment.Trim()));
         entry = entry with { Name = entry.Name.Trim(), Environment = env.Name };
         var key = EntryKey.Of(entry);
-        if (Entries.Any(e => e.Id != entry.Id && EntryKey.Of(e) == key)) throw new VaultRuleException("已經有名稱、環境、主機、帳號都相同的帳密");
+        if (Entries.Any(e => e.Id != entry.Id && EntryKey.Of(e) == key)) throw new VaultRuleException(T("已經有名稱、環境、主機、帳號都相同的帳密"));
         if (entry.Id.Length == 0) return this with { Entries = Entries.Add(entry with { Id = NewId() }) };
         return this with { Entries = Entries.SetItem(IndexOf(entry.Id), entry) };
     }
@@ -57,8 +57,8 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
 
     public VaultData Authorize(UseRequest request, DateTimeOffset at)
     {
-        if (!Matches(request)) throw new VaultRuleException("這筆帳密的主機、帳號或環境已變更，不能用舊紀錄授權");
-        if (FindEnvironment(request.Environment)!.AlwaysAsk) throw new VaultRuleException($"「{request.Environment}」設為每次都要核准，不能事先授權");
+        if (!Matches(request)) throw new VaultRuleException(T("這筆帳密的主機、帳號或環境已變更，不能用舊紀錄授權"));
+        if (FindEnvironment(request.Environment)!.AlwaysAsk) throw new VaultRuleException(T("「{0}」設為每次都要核准，不能事先授權", request.Environment));
         if (IsAuthorized(request)) return this;
         return this with { Authorizations = Authorizations.Add(new(Guid.NewGuid().ToString("N"), request, at)) };
     }
@@ -78,19 +78,19 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     /// <summary>oldName 為 null 表示新增；改名時一併更新使用它的帳密。</summary>
     public VaultData UpsertEnvironment(string? oldName, EnvironmentDef env)
     {
-        if (string.IsNullOrWhiteSpace(env.Name)) throw new VaultRuleException("環境名稱不能空白");
+        if (string.IsNullOrWhiteSpace(env.Name)) throw new VaultRuleException(T("環境名稱不能空白"));
         env = env with { Name = env.Name.Trim() };
-        var old = oldName is null ? null : FindEnvironment(oldName) ?? throw new VaultRuleException($"沒有「{oldName}」這個環境");
-        if (FindEnvironment(env.Name) is { } same && same != old) throw new VaultRuleException($"已經有「{same.Name}」這個環境");
+        var old = oldName is null ? null : FindEnvironment(oldName) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", oldName));
+        if (FindEnvironment(env.Name) is { } same && same != old) throw new VaultRuleException(T("已經有「{0}」這個環境", same.Name));
         if (old is null) return this with { Environments = Environments.Add(env) };
         return this with { Entries = [.. Entries.Select(e => e.Environment == old.Name ? e with { Environment = env.Name } : e)], Environments = Environments.Replace(old, env) };
     }
 
     public VaultData RemoveEnvironment(string name)
     {
-        var env = FindEnvironment(name) ?? throw new VaultRuleException($"沒有「{name}」這個環境");
+        var env = FindEnvironment(name) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", name));
         var used = Entries.Count(e => e.Environment == env.Name);
-        if (used > 0) throw new VaultRuleException($"「{env.Name}」還有 {used} 筆帳密，不能刪除");
+        if (used > 0) throw new VaultRuleException(T("「{0}」還有 {1} 筆帳密，不能刪除", env.Name, used));
         return this with { Environments = Environments.Remove(env) };
     }
 
@@ -110,17 +110,17 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         VaultData? data;
         // 例外訊息可能夾帶內容片段，不往外傳
         try { data = JsonSerializer.Deserialize<VaultData>(json, Json); }
-        catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new VaultRuleException("資料內容不完整或格式錯誤"); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new VaultRuleException(T("資料內容不完整或格式錯誤")); }
         if (data is null || data.Entries.IsDefault || data.Environments.IsDefault || data.Authorizations.IsDefault
             || data.Entries.Any(e => e is null || data.FindEnvironment(e.Environment) is null) || data.Entries.DistinctBy(e => e.Id).Count() != data.Entries.Length)
-            throw new VaultRuleException("資料內容不完整或格式錯誤");
+            throw new VaultRuleException(T("資料內容不完整或格式錯誤"));
         return data;
     }
 
     int IndexOf(string id)
     {
         for (var i = 0; i < Entries.Length; i++) if (Entries[i].Id == id) return i;
-        throw new VaultRuleException("這筆帳密已不存在");
+        throw new VaultRuleException(T("這筆帳密已不存在"));
     }
 
     string NewId()

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 鍵是程式裡的中文原文，值是英文介面顯示的文字。缺漏由 LangTests 擋下。 -->
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="、" xml:space="preserve"><value>,</value></data>
+  <data name="；" xml:space="preserve"><value>;</value></data>
+  <data name="訊息過大" xml:space="preserve"><value>The message is too large</value></data>
+  <data name="訊息長度不合理" xml:space="preserve"><value>The message length is invalid</value></data>
+  <data name="訊息是空的" xml:space="preserve"><value>The message is empty</value></data>
+  <data name="訊息格式不符" xml:space="preserve"><value>The message format is not recognized</value></data>
+  <data name="{0}（代碼 {1}）" xml:space="preserve"><value>{0} (code {1})</value></data>
+  <data name="只支援 Windows 與 macOS" xml:space="preserve"><value>Only Windows and macOS are supported</value></data>
+  <data name="無法寫入 macOS 鑰匙圈" xml:space="preserve"><value>Can’t write to the macOS keychain</value></data>
+  <data name="無法讀取 macOS 鑰匙圈" xml:space="preserve"><value>Can’t read the macOS keychain</value></data>
+  <data name="無法刪除 macOS 鑰匙圈的項目" xml:space="preserve"><value>Can’t delete the macOS keychain item</value></data>
+  <data name="無法寫入 Windows 認證管理員" xml:space="preserve"><value>Can’t write to Windows Credential Manager</value></data>
+  <data name="無法讀取 Windows 認證管理員" xml:space="preserve"><value>Can’t read Windows Credential Manager</value></data>
+  <data name="無法刪除 Windows 認證管理員的項目" xml:space="preserve"><value>Can’t delete the Windows Credential Manager item</value></data>
+  <data name="檔案不是 UTF-8 編碼，請另存為 UTF-8 的 CSV 再匯入" xml:space="preserve"><value>The file is not UTF-8. Save it as a UTF-8 CSV and import it again</value></data>
+  <data name="CSV 缺少欄位標題：{0}" xml:space="preserve"><value>The CSV is missing these column headers: {0}</value></data>
+  <data name="第 {0} 列的欄位數是 {1}，應為 {2}" xml:space="preserve"><value>Row {0} has {1} columns; expected {2}</value></data>
+  <data name="第 {0} 列的引號沒有結束" xml:space="preserve"><value>Row {0} has an unclosed quotation mark</value></data>
+  <data name="第 {0} 列的引號後面有多餘內容" xml:space="preserve"><value>Row {0} has extra text after a closing quotation mark</value></data>
+  <data name="第 {0} 列：名稱不能空白" xml:space="preserve"><value>Row {0}: the name is empty</value></data>
+  <data name="第 {0} 列：環境不能空白" xml:space="preserve"><value>Row {0}: the environment is empty</value></data>
+  <data name="第 {0} 列：與第 {1} 列重複" xml:space="preserve"><value>Row {0}: duplicate of row {1}</value></data>
+  <data name="第 {0} 列還沒選擇覆蓋或略過" xml:space="preserve"><value>Choose overwrite or skip for row {0}</value></data>
+  <data name="密碼錯誤，或檔案已損壞" xml:space="preserve"><value>Wrong password, or the file is damaged</value></data>
+  <data name="金鑰長度不符" xml:space="preserve"><value>The key has the wrong length</value></data>
+  <data name="金鑰不符，或檔案已損壞" xml:space="preserve"><value>The key doesn’t match, or the file is damaged</value></data>
+  <data name="這不是 keywarden 匯出檔，或檔案已損壞" xml:space="preserve"><value>This is not a keywarden export file, or it is damaged</value></data>
+  <data name="這不是 keywarden 保管檔，或檔案已損壞" xml:space="preserve"><value>This is not a keywarden vault file, or it is damaged</value></data>
+  <data name="檔案不完整或已損壞" xml:space="preserve"><value>The file is incomplete or damaged</value></data>
+  <data name="檔頭已損壞" xml:space="preserve"><value>The file header is damaged</value></data>
+  <data name="金鑰推導參數超出允許範圍，檔案可能已損壞" xml:space="preserve"><value>The key derivation settings are out of range; the file may be damaged</value></data>
+  <data name="名稱不能空白" xml:space="preserve"><value>The name can’t be empty</value></data>
+  <data name="環境不能空白" xml:space="preserve"><value>The environment can’t be empty</value></data>
+  <data name="沒有「{0}」這個環境" xml:space="preserve"><value>There is no environment named “{0}”</value></data>
+  <data name="已經有名稱、環境、主機、帳號都相同的帳密" xml:space="preserve"><value>A credential with the same name, environment, host and account already exists</value></data>
+  <data name="這筆帳密的主機、帳號或環境已變更，不能用舊紀錄授權" xml:space="preserve"><value>This credential’s host, account or environment has changed, so an old record can’t be used to authorize it</value></data>
+  <data name="「{0}」設為每次都要核准，不能事先授權" xml:space="preserve"><value>“{0}” requires approval every time, so it can’t be authorized in advance</value></data>
+  <data name="環境名稱不能空白" xml:space="preserve"><value>The environment name can’t be empty</value></data>
+  <data name="已經有「{0}」這個環境" xml:space="preserve"><value>An environment named “{0}” already exists</value></data>
+  <data name="「{0}」還有 {1} 筆帳密，不能刪除" xml:space="preserve"><value>“{0}” can’t be deleted; credentials still using it: {1}</value></data>
+  <data name="資料內容不完整或格式錯誤" xml:space="preserve"><value>The data is incomplete or malformed</value></data>
+  <data name="這筆帳密已不存在" xml:space="preserve"><value>This credential no longer exists</value></data>
+  <data name="密碼至少 {0} 字元" xml:space="preserve"><value>The password must be at least {0} characters</value></data>
+  <data name="保管檔已存在" xml:space="preserve"><value>The vault file already exists</value></data>
+  <data name="找不到保管檔" xml:space="preserve"><value>The vault file was not found</value></data>
+  <data name="部分舊備份無法刪除，仍可用舊密碼開啟" xml:space="preserve"><value>some old backups couldn’t be deleted and can still be opened with the old password</value></data>
+  <data name="使用紀錄無法轉換，之後會重新開始" xml:space="preserve"><value>the activity log couldn’t be converted and will start over</value></data>
+</root>

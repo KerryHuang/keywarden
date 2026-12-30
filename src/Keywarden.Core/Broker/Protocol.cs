@@ -41,7 +41,7 @@ public static class Wire
     public static async Task WriteAsync<T>(Stream stream, T message, CancellationToken cancel)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(message, Json);
-        if (body.Length > MaxLength) throw new InvalidDataException("訊息過大");
+        if (body.Length > MaxLength) throw new InvalidDataException(Lang.T("訊息過大"));
         var frame = new byte[4 + body.Length];
         BinaryPrimitives.WriteInt32LittleEndian(frame, body.Length);
         body.CopyTo(frame, 4);
@@ -55,10 +55,10 @@ public static class Wire
         var header = new byte[4];
         if (await stream.ReadAtLeastAsync(header, 4, false, cancel) < 4) return null;
         var length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length is < 0 or > MaxLength) throw new InvalidDataException("訊息長度不合理");
+        if (length is < 0 or > MaxLength) throw new InvalidDataException(Lang.T("訊息長度不合理"));
         var body = new byte[length];
         if (await stream.ReadAtLeastAsync(body, length, false, cancel) < length) return null;
-        try { return JsonSerializer.Deserialize<T>(body, Json) ?? throw new InvalidDataException("訊息是空的"); }
-        catch (Exception e) when (e is JsonException or NotSupportedException) { throw new InvalidDataException("訊息格式不符"); }
+        try { return JsonSerializer.Deserialize<T>(body, Json) ?? throw new InvalidDataException(Lang.T("訊息是空的")); }
+        catch (Exception e) when (e is JsonException or NotSupportedException) { throw new InvalidDataException(Lang.T("訊息格式不符")); }
     }
 }

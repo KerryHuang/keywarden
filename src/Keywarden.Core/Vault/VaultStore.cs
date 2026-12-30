@@ -10,7 +10,7 @@ public static class PasswordRule
     public const int MinLength = 12;
     public static void Check(string password)
     {
-        if (password.Length < MinLength) throw new VaultRuleException($"密碼至少 {MinLength} 字元");
+        if (password.Length < MinLength) throw new VaultRuleException(T("密碼至少 {0} 字元", MinLength));
     }
 }
 
@@ -35,7 +35,7 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     public VaultSession Create(string password)
     {
         PasswordRule.Check(password);
-        if (Exists) throw new InvalidOperationException("保管檔已存在");
+        if (Exists) throw new InvalidOperationException(T("保管檔已存在"));
         var key = RandomNumberGenerator.GetBytes(SealedFile.KeySize);
         var slot = KeySlot.Create(password, key, kdf);
         var data = VaultData.CreateDefault();
@@ -131,7 +131,7 @@ public sealed class VaultStore(string directory, KdfParams kdf, TimeProvider tim
     byte[] ReadFile()
     {
         try { return File.ReadAllBytes(FilePath); }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { throw new SealedFileException("找不到保管檔"); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { throw new SealedFileException(T("找不到保管檔")); }
     }
 
     VaultSession ToSession(OpenedFile opened)
@@ -205,10 +205,10 @@ public sealed class VaultSession : IDisposable
         CryptographicOperations.ZeroMemory(_key);
         (_key, _slot) = (key, slot);
         var warnings = new List<string>();
-        if (!_store.TryDeleteBackups(0)) warnings.Add("部分舊備份無法刪除，仍可用舊密碼開啟");
+        if (!_store.TryDeleteBackups(0)) warnings.Add(T("部分舊備份無法刪除，仍可用舊密碼開啟"));
         try { if (audit.Count > 0) _store.WriteAudit(audit, _key, _slot); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add("使用紀錄無法轉換，之後會重新開始"); }
-        return warnings.Count == 0 ? null : string.Join("；", warnings);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { warnings.Add(T("使用紀錄無法轉換，之後會重新開始")); }
+        return warnings.Count == 0 ? null : string.Join(T("；"), warnings);
     }
 
     /// <summary>使用紀錄，舊到新。</summary>

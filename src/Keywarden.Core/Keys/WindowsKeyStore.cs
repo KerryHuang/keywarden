@@ -28,21 +28,21 @@ sealed unsafe partial class WindowsKeyStore(string service) : IKeyStore
         fixed (byte* blob = key)
         {
             var credential = new Credential { Type = Generic, TargetName = target, UserName = user, Blob = blob, BlobSize = (uint)key.Length, Persist = PersistLocalMachine };
-            if (!CredWriteW(&credential, 0)) throw Error("無法寫入 Windows 認證管理員");
+            if (!CredWriteW(&credential, 0)) throw Error(T("無法寫入 Windows 認證管理員"));
         }
     }
 
     public byte[]? Load()
     {
         if (!CredReadW(service, Generic, 0, out var credential))
-            return Marshal.GetLastPInvokeError() == NotFound ? null : throw Error("無法讀取 Windows 認證管理員");
+            return Marshal.GetLastPInvokeError() == NotFound ? null : throw Error(T("無法讀取 Windows 認證管理員"));
         try { return new ReadOnlySpan<byte>(credential->Blob, (int)credential->BlobSize).ToArray(); }
         finally { CredFree(credential); }
     }
 
     public void Delete()
     {
-        if (!CredDeleteW(service, Generic, 0) && Marshal.GetLastPInvokeError() != NotFound) throw Error("無法刪除 Windows 認證管理員的項目");
+        if (!CredDeleteW(service, Generic, 0) && Marshal.GetLastPInvokeError() != NotFound) throw Error(T("無法刪除 Windows 認證管理員的項目"));
     }
 
     static KeyStoreException Error(string message) => new(message, Marshal.GetLastPInvokeError());

@@ -7,13 +7,15 @@ namespace Keywarden.Core.Transfer;
 /// <summary>明文 CSV（RFC 4180）。內容含密碼，呼叫端要先警告使用者。</summary>
 public static class CsvTransfer
 {
-    static readonly string[] Headers = ["名稱", "環境", "主機", "帳號", "密碼", "說明"];
+    // 屬於檔案格式，不放進翻譯檔
+    static readonly string[] ChineseHeaders = ["名稱", "環境", "主機", "帳號", "密碼", "說明"];
+    static readonly string[] EnglishHeaders = ["Name", "Environment", "Host", "Account", "Password", "Description"];
 
     public static byte[] Write(VaultData data)
     {
         var text = new StringBuilder();
         void Line(params string[] fields) => text.AppendJoin(',', fields.Select(Quote)).Append("\r\n");
-        Line(Headers);
+        Line(Lang.IsEnglish ? EnglishHeaders : ChineseHeaders);
         foreach (var e in data.Entries) Line(e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description);
         return [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text.ToString())];
     }
@@ -25,18 +27,20 @@ public static class CsvTransfer
     {
         string text;
         try { text = new UTF8Encoding(false, true).GetString(file).TrimStart('\uFEFF'); }
-        catch (DecoderFallbackException) { throw new ImportFormatException("檔案不是 UTF-8 編碼，請另存為 UTF-8 的 CSV 再匯入"); }
+        catch (DecoderFallbackException) { throw new ImportFormatException(T("檔案不是 UTF-8 編碼，請另存為 UTF-8 的 CSV 再匯入")); }
 
         var records = Parse(text);
         var header = records.Count > 0 ? records[0].Fields.Select(h => h.Trim()).ToArray() : [];
-        var missing = Headers.Except(header).ToList();
-        if (missing.Count > 0) throw new ImportFormatException($"CSV 缺少欄位標題：{string.Join("、", missing)}");
-        var index = Headers.Select(h => Array.IndexOf(header, h)).ToArray();
+        // 兩種標題都接受，但一個檔案只能用一種
+        var headers = EnglishHeaders.Intersect(header).Count() > ChineseHeaders.Intersect(header).Count() ? EnglishHeaders : ChineseHeaders;
+        var missing = headers.Except(header).ToList();
+        if (missing.Count > 0) throw new ImportFormatException(T("CSV 缺少欄位標題：{0}", string.Join(T("、"), missing)));
+        var index = headers.Select(h => Array.IndexOf(header, h)).ToArray();
 
         var rows = ImmutableArray.CreateBuilder<ImportRow>();
         foreach (var (line, f) in records.Skip(1))
         {
-            if (f.Count != header.Length) throw new ImportFormatException($"第 {line} 列的欄位數是 {f.Count}，應為 {header.Length}");
+            if (f.Count != header.Length) throw new ImportFormatException(T("第 {0} 列的欄位數是 {1}，應為 {2}", line, f.Count, header.Length));
             rows.Add(new(line, new("", f[index[0]], f[index[1]], f[index[2]], f[index[3]], f[index[4]], f[index[5]], default)));
         }
         return new(rows.ToImmutable(), []);
@@ -56,13 +60,13 @@ public static class CsvTransfer
                 {
                     for (i++; ; i++)
                     {
-                        if (i >= s.Length) throw new ImportFormatException($"第 {line} 列的引號沒有結束");
+                        if (i >= s.Length) throw new ImportFormatException(T("第 {0} 列的引號沒有結束", line));
                         if (s[i] != '"') field.Append(s[i]);
                         else if (i + 1 < s.Length && s[i + 1] == '"') field.Append(s[i++]);
                         else break;
                     }
                     i++;
-                    if (i < s.Length && s[i] is not (',' or '\r' or '\n')) throw new ImportFormatException($"第 {line} 列的引號後面有多餘內容");
+                    if (i < s.Length && s[i] is not (',' or '\r' or '\n')) throw new ImportFormatException(T("第 {0} 列的引號後面有多餘內容", line));
                 }
                 else
                 {

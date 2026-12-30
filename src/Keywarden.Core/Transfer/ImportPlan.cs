@@ -38,9 +38,9 @@ public sealed record ImportPlan(ImmutableArray<ImportRow> New, ImmutableArray<Im
         foreach (var row in source.Rows)
         {
             var key = EntryKey.Of(row.Entry);
-            if (string.IsNullOrWhiteSpace(row.Entry.Name)) errors.Add($"第 {row.Line} 列：名稱不能空白");
-            else if (string.IsNullOrWhiteSpace(row.Entry.Environment)) errors.Add($"第 {row.Line} 列：環境不能空白");
-            else if (!seen.TryAdd(key, row.Line)) errors.Add($"第 {row.Line} 列：與第 {seen[key]} 列重複");
+            if (string.IsNullOrWhiteSpace(row.Entry.Name)) errors.Add(T("第 {0} 列：名稱不能空白", row.Line));
+            else if (string.IsNullOrWhiteSpace(row.Entry.Environment)) errors.Add(T("第 {0} 列：環境不能空白", row.Line));
+            else if (!seen.TryAdd(key, row.Line)) errors.Add(T("第 {0} 列：與第 {1} 列重複", row.Line, seen[key]));
             else
             {
                 AddEnvironment(row.Entry.Environment, UnknownEnvironmentColor);
@@ -57,7 +57,7 @@ public sealed record ImportPlan(ImmutableArray<ImportRow> New, ImmutableArray<Im
         foreach (var conflict in Conflicts)
         {
             if (!choicesByLine.TryGetValue(conflict.Incoming.Line, out var choice))
-                throw new InvalidOperationException($"第 {conflict.Incoming.Line} 列還沒選擇覆蓋或略過");
+                throw new InvalidOperationException(T("第 {0} 列還沒選擇覆蓋或略過", conflict.Incoming.Line));
             if (choice == ConflictChoice.Overwrite) result = result.Upsert(conflict.Incoming.Entry with { Id = conflict.Existing.Id });
         }
         return New.Aggregate(result, (d, r) => d.Upsert(r.Entry with { Id = "" }));

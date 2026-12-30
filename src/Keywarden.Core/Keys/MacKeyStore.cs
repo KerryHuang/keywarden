@@ -30,7 +30,7 @@ sealed unsafe partial class MacKeyStore(string service) : IKeyStore
                 try { status = WithQuery(q => SecItemUpdate(q, update)); }
                 finally { CFRelease(update); }
             }
-            if (status != 0) throw new KeyStoreException("無法寫入 macOS 鑰匙圈", status);
+            if (status != 0) throw new KeyStoreException(T("無法寫入 macOS 鑰匙圈"), status);
         }
         finally { CFRelease(data); }
     }
@@ -41,7 +41,7 @@ sealed unsafe partial class MacKeyStore(string service) : IKeyStore
         var status = WithQuery(q => SecItemCopyMatching(q, out result),
             (Sec("kSecReturnData"), Constant(CoreLib, "kCFBooleanTrue")), (Sec("kSecMatchLimit"), Sec("kSecMatchLimitOne")));
         if (status == NotFound) return null;
-        if (status != 0 || result == 0) throw new KeyStoreException("無法讀取 macOS 鑰匙圈", status);
+        if (status != 0 || result == 0) throw new KeyStoreException(T("無法讀取 macOS 鑰匙圈"), status);
         try { return new ReadOnlySpan<byte>(CFDataGetBytePtr(result), checked((int)CFDataGetLength(result))).ToArray(); }
         finally { CFRelease(result); }
     }
@@ -49,7 +49,7 @@ sealed unsafe partial class MacKeyStore(string service) : IKeyStore
     public void Delete()
     {
         var status = WithQuery(SecItemDelete);
-        if (status is not 0 and not NotFound) throw new KeyStoreException("無法刪除 macOS 鑰匙圈的項目", status);
+        if (status is not 0 and not NotFound) throw new KeyStoreException(T("無法刪除 macOS 鑰匙圈的項目"), status);
     }
 
     int WithQuery(Func<nint, int> action, params (nint Key, nint Value)[] extra)
