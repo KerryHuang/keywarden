@@ -120,6 +120,7 @@ try {
     Assert (-not (Compare-Object $before (Get-Hashes))) '失敗後檔案全部還原'
     & "$app\kw.exe" list | Out-Null
     Assert ($LASTEXITCODE -eq 121) '還原後的 kw 能執行'
+    $global:LASTEXITCODE = 0 # GitHub Actions 以它判斷整個步驟的成敗
     Assert ((Get-Old).Count -eq 0) '沒有留下換下來的舊檔'
     Stop-App
 
