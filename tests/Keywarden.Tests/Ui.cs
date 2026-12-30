@@ -50,6 +50,13 @@ static class Ui
     public static Button Button(Visual root, string content) =>
         root.GetVisualDescendants().OfType<Button>().First(b => (b.Content as string == content || ToolTip.GetTip(b) as string == content) && b.IsEffectivelyVisible);
 
+    /// <summary>找文字相同的第一個按鈕；<see cref="Button"/> 找的是圖示的提示。</summary>
+    public static Button ByText(Visual root, string text)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return root.GetVisualDescendants().OfType<Button>().First(b => b.Content as string == text && b.IsEffectivelyVisible);
+    }
+
     public static List<NavItem> Items(ItemsControl nav) => [.. nav.Items.Cast<NavItem>()];
     public static Button Nav(ItemsControl nav, string text)
     {

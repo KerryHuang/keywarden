@@ -15,12 +15,14 @@ public sealed partial class VaultView : UserControl
     EntryRow? _revealed;
     Button? _revealButton;
     bool _discarded;
+    string _undo = ""; // 剛刪除的那一筆
     // 篩選中的環境原名與類別；null 表示全部，類別的空字串表示未分類
     string? _environment, _category;
 
     internal SettingsView Settings { get; }
     internal AuditView Audit { get; }
     internal AuthorizationView Authorizations { get; }
+    internal DeletedView Deleted { get; }
 
     /// <param name="tab">一開始顯示哪一頁。</param>
     public VaultView(Services services, int tab = 0)
@@ -30,6 +32,7 @@ public sealed partial class VaultView : UserControl
         AuditHost.Content = Audit = new AuditView(services);
         AuthorizationHost.Content = Authorizations = new AuthorizationView(services);
         SettingsHost.Content = Settings = new SettingsView(services, RefreshAll);
+        DeletedHost.Content = Deleted = new DeletedView(services, () => { ShowStatus(""); RefreshAll(); Settings.Refresh(); });
         BackupReminder.IsVisible = services.Vault.JustCreated;
         Update.Show(services.Updates);
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
@@ -76,6 +79,9 @@ public sealed partial class VaultView : UserControl
         var names = Data.EnvironmentNames;
         AllCount.Text = Data.Entries.Length.ToString();
         AutomationProperties.SetName(AllButton, $"{T("全部帳密")} {AllCount.Text}");
+        Deleted.Refresh();
+        DeletedCount.Text = Deleted.List.ItemCount.ToString();
+        AutomationProperties.SetName(DeletedButton, $"{T("最近刪除")} {DeletedCount.Text}");
         EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
         var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Search("", null, c).Count())).ToList();
         if (Data.Search("", null, "").Count() is > 0 and var none) categories.Add(new("", T("未分類"), none));
@@ -101,6 +107,7 @@ public sealed partial class VaultView : UserControl
         AuditButton.Classes.Set("selected", Tabs.SelectedIndex == 1);
         AuthorizationButton.Classes.Set("selected", Tabs.SelectedIndex == 2);
         SettingsButton.Classes.Set("selected", Tabs.SelectedIndex == 3);
+        DeletedButton.Classes.Set("selected", Tabs.SelectedIndex == 4);
     }
 
     void OnAll(object? sender, RoutedEventArgs e) => Filter(null, null);
@@ -123,6 +130,7 @@ public sealed partial class VaultView : UserControl
     void OnAudit(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 1;
     void OnAuthorizations(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 2;
     void OnSettings(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 3;
+    void OnDeleted(object? sender, RoutedEventArgs e) => Tabs.SelectedIndex = 4;
 
     // 頁面裡的清單也會送出同一個事件；建立畫面期間左側還沒好
     void OnTabChanged(object? sender, SelectionChangedEventArgs e) { if (e.Source == Tabs && CategoryNav is not null) ShowSelection(); }
@@ -133,7 +141,7 @@ public sealed partial class VaultView : UserControl
         _discarded = true;
         HideRevealed();
         EntryList.ItemsSource = CategoryNav.ItemsSource = EnvironmentNav.ItemsSource = null;
-        Audit.List.ItemsSource = Authorizations.List.ItemsSource = null;
+        Audit.List.ItemsSource = Deleted.List.ItemsSource = Authorizations.List.ItemsSource = null;
         SearchInput.Text = "";
         Settings.ClearPasswords();
         (_category, _environment) = (null, null);
@@ -176,8 +184,8 @@ public sealed partial class VaultView : UserControl
 
     async void Copy(Task copy, string done)
     {
-        try { await copy; StatusText.Text = done; }
-        catch (ClipboardBusyException ex) { StatusText.Text = ex.Message; }
+        try { await copy; ShowStatus(done); }
+        catch (ClipboardBusyException ex) { ShowStatus(ex.Message); }
     }
 
     void OnAdd(object? sender, RoutedEventArgs e) => Edit(null);
@@ -188,13 +196,27 @@ public sealed partial class VaultView : UserControl
         if (await new EntryEditor(_services, entry, _environment, _category).ShowDialog<bool>(Owner)) Changed(T("已儲存"));
     }
 
-    async void OnDelete(object? sender, RoutedEventArgs e)
+    void OnDelete(object? sender, RoutedEventArgs e)
     {
-        var entry = Entry(sender);
-        if (!await ConfirmDialog.AskAsync(Owner, _services.Vault, T("刪除「{0}」？", string.Join(" / ", entry.Name, EnvironmentNames.Display(entry.Environment, Data.EnvironmentNames), entry.Account)), T("刪除")) || _discarded) return;
-        try { _services.Vault.Save(Data.Delete(entry.Id, _services.Time.GetUtcNow())); Changed(T("已刪除")); }
-        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
+        var id = Entry(sender).Id;
+        _services.Broker.RevokeGrants(id);
+        try
+        {
+            _services.Vault.Save(Data.Delete(id, _services.Time.GetUtcNow()));
+            Changed(T("已移到最近刪除"));
+            (_undo, UndoButton.IsVisible) = (id, true);
+        }
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowStatus(text); }
     }
+
+    void OnUndo(object? sender, RoutedEventArgs e)
+    {
+        try { _services.Vault.Save(Data.Restore(_undo, _services.Time.GetUtcNow())); Changed(T("已復原")); }
+        catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowStatus(text); }
+    }
+
+    /// <summary>新訊息會取代上一次刪除的「復原」。</summary>
+    void ShowStatus(string text) => (StatusText.Text, UndoButton.IsVisible) = (text, false);
 
     async void OnImport(object? sender, RoutedEventArgs e)
     {
@@ -204,7 +226,7 @@ public sealed partial class VaultView : UserControl
 
     async void OnExport(object? sender, RoutedEventArgs e)
     {
-        if (await new ExportDialog(_services).ShowDialog<string?>(Owner) is { } message) StatusText.Text = message;
+        if (await new ExportDialog(_services).ShowDialog<string?>(Owner) is { } message) ShowStatus(message);
     }
 
     void Changed(string message)
@@ -212,7 +234,7 @@ public sealed partial class VaultView : UserControl
         if (_discarded) return;
         RefreshAll();
         Settings.Refresh();
-        StatusText.Text = message;
+        ShowStatus(message);
     }
 
     void OnLock(object? sender, RoutedEventArgs e) => _services.Vault.Lock();

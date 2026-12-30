@@ -205,16 +205,114 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task 刪除前要確認()
+    public async Task 刪除後可以立刻復原()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var entry = _a.Vault.Data!.Entries[0];
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        Assert.Empty(_a.Window.OwnedWindows);
+        Assert.Empty(_a.Vault.Data!.Entries);
+        Assert.Equal(("已移到最近刪除", true, true, "1"), (v.StatusText.Text, v.UndoButton.IsVisible, v.EmptyPanel.IsVisible, v.DeletedCount.Text));
+        Ui.Click(v.UndoButton);
+        Assert.Equal(entry, Assert.Single(_a.Vault.Data!.Entries));
+        Assert.Equal((false, "0"), (v.UndoButton.IsVisible, v.DeletedCount.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task 最近刪除頁可復原或確認後永久刪除()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"));
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        _a.F.Time.Advance(TimeSpan.FromMinutes(1));
+        Ui.Click(Ui.Button(v.EntryList, "刪除"));
+        Ui.Click(v.DeletedButton);
+        var rows = v.Deleted.List.Items.Cast<DeletedRow>().ToList();
+        Assert.Equal([("B", "30 天"), ("A", "30 天")], rows.Select(r => (r.Row.Entry.Name, r.Remaining)));
+        Assert.DoesNotContain(v.Deleted.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "zzsecret");
+        Ui.Click(Ui.ByText(v.Deleted, "永久刪除"));
+        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).CancelButton);
+        Assert.Equal(2, _a.Vault.Data!.Deleted.Length);
+        Ui.Click(Ui.ByText(v.Deleted, "永久刪除"));
+        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).OkButton);
+        await Ui.Until(() => _a.Vault.Data!.Deleted.Length == 1);
+        Assert.False(v.UndoButton.IsVisible);
+        Ui.Click(Ui.ByText(v.Deleted, "復原"));
+        Assert.Equal(("A", 0, "已復原"), (Assert.Single(_a.Vault.Data!.Entries).Name, v.Deleted.List.ItemCount, v.Deleted.StatusText.Text));
+        Assert.Single(Rows(v));
+    }
+
+    [AvaloniaFact]
+    public async Task 已有相同帳密時復原說明原因並保留()
     {
         var v = await _a.ShowUnlocked(_a.F.Entry());
         Ui.Click(Ui.Button(v.EntryList, "刪除"));
-        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).CancelButton);
-        Assert.Single(_a.Vault.Data!.Entries);
-        Ui.Click(Ui.Button(v.EntryList, "刪除"));
-        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).OkButton);
-        await Ui.Until(() => _a.Vault.Data!.Entries.IsEmpty);
-        Assert.True(v.EmptyPanel.IsVisible);
+        _a.Vault.Save(_a.Vault.Data!.Upsert(_a.F.Entry()));
+        Ui.Click(v.DeletedButton);
+        Ui.Click(Ui.ByText(v.Deleted, "復原"));
+        Assert.Contains("已經有", v.Deleted.StatusText.Text);
+        Assert.Single(_a.Vault.Data!.Deleted);
+        _a.Vault.Lock();
+        Assert.Equal(0, v.Deleted.List.ItemCount);
+    }
+
+    async Task<EntryEditor> OpenNew(VaultView v) { Ui.Click(v.AddButton); await Task.Yield(); return Ui.Dialog<EntryEditor>(_a.Window); }
+    static void Set(AutoCompleteBox box, string text) { box.Text = text; Dispatcher.UIThread.RunJobs(); }
+
+    [AvaloniaFact]
+    public async Task 名稱相同時帶出主機且不蓋掉自己填的()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("DB", "PRD", "db-prd"), _a.F.Entry("DB", "Dev", "db-dev"), _a.F.Entry("NP", "Dev", "np.example"));
+        var e = await OpenNew(v);
+        Set(e.NameInput, "np");
+        Assert.Equal("np.example", e.HostInput.Text);
+        Set(e.NameInput, "db"); // 有兩個，還沒選環境
+        Assert.Equal("", e.HostInput.Text ?? "");
+        Assert.Equal(["db-dev", "db-prd"], e.HostInput.Items.Cast<string>());
+        e.EnvironmentInput.SelectedIndex = 0;
+        Assert.Equal("db-prd", e.HostInput.Text);
+        e.EnvironmentInput.SelectedIndex = 2;
+        Assert.Equal("db-dev", e.HostInput.Text);
+        Set(e.NameInput, "db2");
+        Assert.Equal("", e.HostInput.Text ?? "");
+        e.HostInput.Text = "mine";
+        Set(e.NameInput, "np");
+        Assert.Equal("mine", e.HostInput.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 從選單選的主機換環境也不變且存得進去()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("DB", "PRD", "db-prd"), _a.F.Entry("DB", "Dev", "db-dev"));
+        var e = await OpenNew(v);
+        Set(e.NameInput, "DB");
+        e.HostInput.SelectedItem = "db-prd";
+        e.EnvironmentInput.SelectedIndex = 1;
+        Assert.Equal("db-prd", e.HostInput.Text);
+        Ui.Click(e.SaveButton);
+        Assert.Equal(("Staging", "db-prd"), _a.Vault.Data!.Entries.Where(x => x.Environment == "Staging").Select(x => (x.Environment, x.Host)).Single());
+    }
+
+    [AvaloniaFact]
+    public async Task 編輯時改名稱不動主機也沒有產生按鈕()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("A", host: ""), _a.F.Entry("NP", host: "np.example"));
+        var e = await OpenEditor(v);
+        Assert.False(e.GenerateButton.IsVisible);
+        Set(e.NameInput, "NP");
+        Assert.Equal("", e.HostInput.Text ?? "");
+    }
+
+    [AvaloniaFact]
+    public async Task 產生的密碼先遮住再按一次換一組()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var e = await OpenNew(v);
+        Ui.Click(e.GenerateButton);
+        var first = e.PasswordInput.Text!;
+        Assert.Equal((PasswordGenerator.Length, '●'), (first.Length, e.PasswordInput.PasswordChar));
+        Ui.Click(e.GenerateButton);
+        Assert.NotEqual(first, e.PasswordInput.Text);
+        Assert.Null(_a.Clipboard.Text);
     }
 
     [AvaloniaFact]
