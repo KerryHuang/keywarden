@@ -5,7 +5,9 @@ $out = Join-Path $root 'artifacts\win-x64'
 
 $kw = Join-Path $root 'artifacts\win-x64-kw'
 
-foreach ($folder in $out, $kw) { if (Test-Path $folder) { Remove-Item $folder -Recurse -Force } }
+if (Get-Process Keywarden, kw -ErrorAction Ignore | Where-Object { $_.Path -and (Split-Path $_.Path) -eq $out }) { throw '請先結束 keywarden 再打包' }
+# 只清內容、保留資料夾：有終端機停在裡面時，資料夾本身刪不掉
+foreach ($folder in $out, $kw) { if (Test-Path $folder) { Get-ChildItem $folder -Force | Remove-Item -Recurse -Force } }
 dotnet publish (Join-Path $root 'src\Keywarden.App') -c Release -r win-x64 --self-contained -p:DebugType=none -o $out
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # kw 發布成單一檔案：兩個程式的相依套件版本不同，放同一個資料夾會互相覆蓋
