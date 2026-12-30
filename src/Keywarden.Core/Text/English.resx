@@ -298,4 +298,21 @@
   <data name="新版的資訊不完整，請稍後再試" xml:space="preserve"><value>The new version’s details are incomplete. Try again later</value></data>
   <data name="下載的檔案和 GitHub 提供的雜湊不符，已刪除" xml:space="preserve"><value>The downloaded file didn’t match the hash from GitHub and was deleted</value></data>
   <data name="無法連線到 GitHub，請稍後再試" xml:space="preserve"><value>Can’t connect to GitHub. Try again later</value></data>
+  <data name="有程式正在使用帳密或等待核准，請等它結束再更新" xml:space="preserve"><value>A program is using a credential or waiting for approval. Update after it finishes</value></data>
+  <data name="安裝檔已變更，沒有安裝。請到設定頁重新檢查更新" xml:space="preserve"><value>The installer has changed, so it wasn’t installed. Check for updates again on the Settings tab</value></data>
+  <data name="無法啟動安裝程式，仍使用目前的版本" xml:space="preserve"><value>Couldn’t start the installer. You’re still on the current version</value></data>
+  <data name="已更新到 {0}" xml:space="preserve"><value>Updated to {0}</value></data>
+  <data name="更新沒有成功，仍是 {0}。可以稍後再試，或到 GitHub 下載安裝檔" xml:space="preserve"><value>The update didn’t succeed; you’re still on {0}. Try again later or download the installer from GitHub</value></data>
+  <data name="更新並重新啟動" xml:space="preserve"><value>Update and restart</value></data>
+  <data name="正在更新，完成後會自動重新開啟" xml:space="preserve"><value>Updating. keywarden will reopen when it’s done</value></data>
+  <data name="新版 {0} 已備妥" xml:space="preserve"><value>Version {0} is ready</value></data>
+  <data name="更新到 {0} 並重新啟動" xml:space="preserve"><value>Update to {0} and restart</value></data>
+  <data name="keywarden 正在更新，請稍後再試" xml:space="preserve"><value>keywarden is updating. Try again shortly</value></data>
+  <data name="請先處理還沒完成的視窗，再更新" xml:space="preserve"><value>Finish or close the open window before updating</value></data>
+  <data name="設定頁有還沒儲存的環境，請先儲存，或上鎖以捨棄" xml:space="preserve"><value>There are unsaved environments on the Settings tab. Save them, or lock to discard them</value></data>
+  <data name="版本" xml:space="preserve"><value>Version</value></data>
+  <data name="檢查更新" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="不是從安裝位置執行，不會檢查更新" xml:space="preserve"><value>Not running from an installed location, so updates aren’t checked</value></data>
+  <data name="正在檢查…" xml:space="preserve"><value>Checking…</value></data>
+  <data name="已是最新版" xml:space="preserve"><value>You’re on the latest version</value></data>
 </root>

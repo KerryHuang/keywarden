@@ -38,7 +38,11 @@ public sealed partial class App : Application
         var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
         var backups = new BackupScheduler(vault, new BackupCopies(Environment.MachineName).Write, paths.Directory, time, a => Dispatcher.UIThread.Post(a));
-        window = new MainWindow(new(vault, broker, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default, backups)) { Icon = LoadIcon() };
+        var current = typeof(App).Assembly.GetName().Version!;
+        var installer = UpdateInstaller.ForCurrentInstall(AppContext.BaseDirectory);
+        if (installer is not null) UpdateInstaller.RemoveOld(AppContext.BaseDirectory);
+        var updates = new UpdateService(new(new(), Path.Combine(paths.Directory, "updates"), current, installer?.Suffix ?? ""), installer, broker, current, time, a => Dispatcher.UIThread.Post(a));
+        window = new MainWindow(new(vault, broker, clipboard, startup, new SystemFilePicker(), time, KdfParams.Default, backups, updates)) { Icon = LoadIcon() };
         var watcher = new ScreenLockWatcher(() => Dispatcher.UIThread.Post(vault.Lock));
 
         void Open()
@@ -60,21 +64,25 @@ public sealed partial class App : Application
             window.CloseForExit();
             watcher.Dispose();
             backups.Dispose();
+            updates.Dispose();
             vault.Dispose();
             desktop.Shutdown();
         }
 
         if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(Open);
-        var tray = SetTray(Open, vault.Lock, Exit);
+        updates.ExitRequested += Exit;
+        var tray = SetTray(Open, vault.Lock, Exit, () => { Open(); _ = updates.InstallAsync(); });
+        updates.Changed += () => tray.Update(updates.Ready);
         vault.SettingsChanged += tray.Refresh; // 主視窗先訂閱，這時語言已套用
         if (desktop.Args?.Contains("--hidden") != true) Open();
+        if (UpdateService.Describe(desktop.Args ?? [], current) is { } result) window.ShowNotice(result);
     }
 
     static WindowIcon LoadIcon() => new(AssetLoader.Open(new Uri("avares://Keywarden/Assets/app.png")));
 
-    TrayMenu SetTray(Action open, Action @lock, Action exit)
+    TrayMenu SetTray(Action open, Action @lock, Action exit, Action install)
     {
-        var menu = new TrayMenu(open, @lock, exit);
+        var menu = new TrayMenu(open, @lock, exit, install);
         var tray = new TrayIcon { Icon = LoadIcon(), ToolTipText = "keywarden", Menu = menu.Menu };
         tray.Clicked += (_, _) => open();
         TrayIcon.SetIcons(this, [tray]);

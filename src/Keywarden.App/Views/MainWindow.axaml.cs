@@ -15,6 +15,8 @@ public sealed partial class MainWindow : Window
         Activity.Track(this, services.Vault);
         services.Vault.StateChanged += Render;
         services.Vault.SettingsChanged += OnSettingsChanged;
+        services.Updates.Changed += OnUpdateChanged;
+        services.Updates.Unsaved = () => OwnedWindows.Count > 0 ? T("請先處理還沒完成的視窗，再更新") : (Content as VaultView)?.Settings.HasUnsaved == true ? T("設定頁有還沒儲存的環境，請先儲存，或上鎖以捨棄") : null;
         Closing += (_, e) =>
         {
             // 使用者關閉視窗只是隱藏；系統關機或從選單結束才真的關
@@ -30,11 +32,15 @@ public sealed partial class MainWindow : Window
         _exiting = true;
         _services.Vault.StateChanged -= Render;
         _services.Vault.SettingsChanged -= OnSettingsChanged;
+        _services.Updates.Changed -= OnUpdateChanged;
         Close();
     }
 
     /// <summary>已上鎖時，在解鎖畫面說明為什麼跳出來。</summary>
     public void ShowNotice(string text) => (Content as UnlockView)?.ShowNotice(text);
+
+    /// <summary>安裝期間不能再編輯，否則會遺失。</summary>
+    void OnUpdateChanged() => IsEnabled = !_services.Updates.Installing;
 
     void OnSettingsChanged()
     {

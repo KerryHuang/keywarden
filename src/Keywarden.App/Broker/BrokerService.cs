@@ -28,6 +28,8 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     static readonly TimeSpan GrantTime = TimeSpan.FromHours(1);
     readonly Dictionary<string, Grant> _grants = [];
     readonly SemaphoreSlim _asking = new(1);
+    int _active;
+    bool _paused;
 
     sealed class Refused(BrokerError error, string message) : Exception(message) { public BrokerError Error => error; }
 
@@ -37,25 +39,40 @@ public sealed class BrokerService(VaultController vault, IApprover approver, Tim
     public void RevokeAllGrants() => _grants.Clear();
     public void RevokeGrant(Grant grant) => _grants.Remove(grant.Request.Key);
 
+    /// <summary>更新前停止接受要求；還有要求在等待核准或執行中時不暫停並回傳 false。</summary>
+    public bool TryPause()
+    {
+        if (_active > 0) return false;
+        return _paused = true;
+    }
+
+    public void Resume() => _paused = false;
+
     /// <summary>紀錄或授權有變動。</summary>
     public event Action? Changed;
 
     /// <param name="cancel">呼叫端中斷；詢問中會關閉視窗，執行中會結束程式。</param>
     public async Task HandleAsync(ClientMessage message, Func<ServerMessage, Task> send, CancellationToken cancel)
     {
-        ServerMessage reply;
+        if (_paused) { await send(new Failed(BrokerError.NotRunning, T("keywarden 正在更新，請稍後再試"))); return; }
+        _active++;
         try
         {
-            reply = message switch
+            ServerMessage reply;
+            try
             {
-                ListCredentials list => await ListAsync(list),
-                RunCommand run => new Exited(await RunAsync(run, send, cancel)),
-                _ => new Failed(BrokerError.Invalid, T("不支援的要求")),
-            };
+                reply = message switch
+                {
+                    ListCredentials list => await ListAsync(list),
+                    RunCommand run => new Exited(await RunAsync(run, send, cancel)),
+                    _ => new Failed(BrokerError.Invalid, T("不支援的要求")),
+                };
+            }
+            catch (Refused e) { reply = new Failed(e.Error, e.Message); }
+            catch (CommandException e) { reply = new Failed(BrokerError.Invalid, e.Message); }
+            await send(reply);
         }
-        catch (Refused e) { reply = new Failed(e.Error, e.Message); }
-        catch (CommandException e) { reply = new Failed(BrokerError.Invalid, e.Message); }
-        await send(reply);
+        finally { _active--; }
     }
 
     async Task<ServerMessage> ListAsync(ListCredentials list)

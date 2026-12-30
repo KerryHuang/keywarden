@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Keywarden.Core;
+using Keywarden.Core.Update;
 using Keywarden.Core.Vault;
 
 namespace Keywarden.App.Views;
@@ -26,6 +27,7 @@ public sealed class EnvironmentRow
     {
         var shown = EnvironmentNames.Display(env?.Name ?? "", all);
         Hint = shown == (env?.Name ?? "") ? "" : T("顯示為「{0}」", shown);
+        _saved = env;
         (OriginalName, Name, AlwaysAsk) = (env?.Name, env?.Name ?? "", env?.AlwaysAsk ?? true);
         var hex = env?.Color ?? Standard[3].Hex;
         var standard = Standard;
@@ -33,6 +35,9 @@ public sealed class EnvironmentRow
         Color = Palette.First(c => c.Hex == hex);
     }
 
+    readonly EnvironmentDef? _saved;
+    /// <summary>有還沒儲存的修改；剛加入的空白列不算。</summary>
+    public bool HasUnsaved => _saved is null ? Name.Length > 0 : (Name, Color?.Hex, AlwaysAsk) != (_saved.Name, _saved.Color, _saved.AlwaysAsk);
     public string? OriginalName { get; }
     /// <summary>清單上顯示的名稱與原名不同時的說明。</summary>
     public string Hint { get; }
@@ -67,6 +72,9 @@ public sealed partial class SettingsView : UserControl
         (_services, _changed) = (services, changed);
         InitializeComponent();
         EnvironmentList.ItemsSource = _environments;
+        VersionText.Text = $"keywarden {services.Updates.Current.ToString(3)}";
+        CheckUpdateButton.IsVisible = services.Updates.Available;
+        if (!services.Updates.Available) UpdateText.Text = T("不是從安裝位置執行，不會檢查更新");
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += RefreshFolders; RefreshFolders(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= RefreshFolders;
@@ -75,6 +83,9 @@ public sealed partial class SettingsView : UserControl
 
     VaultController Vault => _services.Vault;
     Window Owner => (Window)TopLevel.GetTopLevel(this)!;
+
+    /// <summary>有還沒儲存的環境設定。</summary>
+    internal bool HasUnsaved => _environments.Any(e => e.HasUnsaved);
 
     internal void Refresh()
     {
@@ -212,6 +223,19 @@ public sealed partial class SettingsView : UserControl
         if (await _services.Files.FolderAsync(Owner) is { } folder) await _services.Backups.AddAsync(folder);
         return null;
     });
+
+    async void OnCheckUpdate(object? sender, RoutedEventArgs e)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        UpdateText.Text = T("正在檢查…");
+        UpdateText.Text = await _services.Updates.CheckAsync() switch
+        {
+            CheckFailed failed => failed.Reason,
+            Ready ready => T("新版 {0} 已備妥", ready.Version.ToString(3)),
+            _ => T("已是最新版"),
+        };
+        CheckUpdateButton.IsEnabled = true;
+    }
 
     void OnRemoveFolder(object? sender, RoutedEventArgs e)
     {

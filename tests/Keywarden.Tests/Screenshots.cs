@@ -72,6 +72,7 @@ public sealed class Screenshots : IDisposable
         approval.Close();
         v.Tabs.SelectedIndex = 3;
         _a.Window.Height = 1700;
+        await _a.Updates.CheckAsync();
         await Ui.Until(() => v.BackupFailure.IsVisible && _a.Services.Backups.Status.Any(s => s.LastSuccess is not null));
         Shot(_a.Window, $"{theme}-settings");
     }

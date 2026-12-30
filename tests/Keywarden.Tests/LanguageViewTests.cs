@@ -162,8 +162,8 @@ public sealed class LanguageViewTests : IDisposable
     [AvaloniaFact]
     public void 系統匣文字跟著語言()
     {
-        var tray = new TrayMenu(() => { }, () => { }, () => { });
-        static string[] Headers(TrayMenu t) => [.. t.Menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator).Select(i => i.Header!)];
+        var tray = new TrayMenu(() => { }, () => { }, () => { }, () => { });
+        static string[] Headers(TrayMenu t) => [.. t.Menu.Items.OfType<NativeMenuItem>().Where(i => i is not NativeMenuItemSeparator && i.IsVisible).Select(i => i.Header!)];
         Assert.Equal(["開啟", "上鎖", "結束"], Headers(tray));
         Lang.Use(Language.English, CultureInfo.InvariantCulture);
         tray.Refresh();

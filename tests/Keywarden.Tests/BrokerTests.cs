@@ -353,4 +353,44 @@ public sealed class BrokerTests : IDisposable
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.False(Ran());
     }
+
+    [Fact]
+    public async Task 暫停期間新要求被拒絕()
+    {
+        await Unlocked();
+        _approver.Answer = ApprovalAnswer.Once;
+        Assert.True(_broker.TryPause());
+        Assert.Contains("正在更新", Assert.IsType<Failed>(await Send(Command())).Message);
+        Assert.Equal(BrokerError.NotRunning, Error(await Send(new ListCredentials(null))));
+        Assert.Equal((0, false), (_approver.Asked.Count, Ran()));
+        _broker.Resume();
+        Assert.Equal(new Exited(0), await Send(Command()));
+    }
+
+    [Fact]
+    public async Task 等待核准或執行中時不能暫停()
+    {
+        await Unlocked();
+        var answer = new TaskCompletionSource<ApprovalAnswer>();
+        _approver.OnAsk = (_, _) => answer.Task;
+        var running = Send(Command());
+        await Ui.Until(() => _approver.Asked.Count == 1);
+        Assert.False(_broker.TryPause());
+        answer.SetResult(ApprovalAnswer.Once);
+        await running;
+        Assert.True(_broker.TryPause());
+    }
+
+    [Fact]
+    public async Task 要求被中斷後可以暫停()
+    {
+        await Unlocked();
+        using var cancel = new CancellationTokenSource();
+        _approver.OnAsk = async (_, c) => { await Task.Delay(Timeout.Infinite, c); return ApprovalAnswer.Deny; };
+        var running = Send(Command(), cancel.Token);
+        await Ui.Until(() => _approver.Asked.Count == 1);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.True(_broker.TryPause());
+    }
 }

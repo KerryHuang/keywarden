@@ -1,5 +1,18 @@
 # keywarden 使用手冊
 
+## 安裝與更新
+
+從 [GitHub Releases](https://github.com/KerryHuang/keywarden/releases) 下載安裝檔。
+
+- **Windows**：執行 `keywarden-<版本>-win-x64-setup.exe`，只裝給目前使用者，不需要管理員權限，位置是 `%LOCALAPPDATA%\Programs\keywarden`。安裝檔沒有付費簽章，SmartScreen 警告時按「其他資訊 → 仍要執行」。
+- **macOS**（Apple 晶片）：打開 `keywarden-<版本>-macos-arm64.dmg`，把 Keywarden 拖到「應用程式」。第一次開啟被擋下時，到「系統設定 → 隱私權與安全性」按「強制打開」。
+
+keywarden 每 6 小時檢查並下載新版，完成後在主視窗上方與系統匣選單提示。**按了「更新並重新啟動」才會安裝**，裝好後自動重開並停在上鎖畫面。有程式正在使用帳密、對話框還開著或環境設定還沒儲存時，會先說明原因，不安裝。「設定」頁最下方可以看版本與手動檢查。
+
+更新期間 `kw` 會回報 keywarden 正在更新或沒有執行。已經開著的 Claude Code 不必重開，舊的 `kw mcp` 仍能和新版溝通。
+
+解除安裝不會刪除保管檔與備份，要自行刪除時見「檔案損壞或不見」一節的檔案位置。
+
 ## 第一次使用
 
 1. 開啟程式，設定主密碼，至少 12 字元。
@@ -113,6 +126,12 @@ CSV 要存成 UTF-8，標題列為「名稱,環境,主機,帳號,密碼,說明�
 解鎖畫面與設定頁都可以從自動備份或檔案還原。目前的檔案會改名保留，還原後要重新解鎖，事先授權也要重新建立。先前匯出的檔案（.kwx）仍用當時的檔案密碼，從「匯入」開啟。
 
 檔案位置：Windows 是 `%LOCALAPPDATA%\keywarden`，macOS 是 `~/Library/Application Support/keywarden`。
+
+## 隱私
+
+除了檢查與下載更新，keywarden 自己不連網。更新只連 GitHub，不送出任何保管內容，GitHub 看得到你的 IP 與「keywarden」這個名稱。下載的檔案必須和 GitHub 提供的 SHA-256 相同才會提示；這擋得住下載損壞，擋不住 GitHub 帳號被盜後發布的惡意版本。
+
+從原始碼或打包資料夾直接執行時不檢查更新。
 
 ## 防不了的事
 

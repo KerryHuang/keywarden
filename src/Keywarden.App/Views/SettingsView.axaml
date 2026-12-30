@@ -82,5 +82,11 @@
       </ItemsControl>
       <Button x:Name="AddFolderButton" Content="{l:T '＋ 加入資料夾'}" Click="OnAddFolder" />
     </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Classes="section" Text="{l:T '版本'}" />
+      <TextBlock x:Name="VersionText" />
+      <Button x:Name="CheckUpdateButton" Content="{l:T '檢查更新'}" Click="OnCheckUpdate" />
+      <TextBlock x:Name="UpdateText" Classes="hint" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

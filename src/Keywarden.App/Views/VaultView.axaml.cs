@@ -26,6 +26,7 @@ public sealed partial class VaultView : UserControl
         AuthorizationHost.Content = Authorizations = new AuthorizationView(services);
         SettingsHost.Content = Settings = new SettingsView(services, RefreshAll);
         BackupReminder.IsVisible = services.Vault.JustCreated;
+        Update.Show(services.Updates);
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += ShowBackupFailure; ShowBackupFailure(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= ShowBackupFailure;

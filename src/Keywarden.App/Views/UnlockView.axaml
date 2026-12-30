@@ -1,5 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
-             x:Class="Keywarden.App.Views.UnlockView">
+             xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.UnlockView">
+  <DockPanel>
+  <views:UpdateBar x:Name="Update" DockPanel.Dock="Top" Margin="16,8,16,0" />
   <ScrollViewer>
     <StackPanel Width="380" VerticalAlignment="Center" Spacing="12" Margin="20">
       <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" />
@@ -25,4 +27,5 @@
       <Button x:Name="CreateNewButton" Content="{l:T '不還原，建立新的保管檔'}" Click="OnCreateNew" />
     </StackPanel>
   </ScrollViewer>
+  </DockPanel>
 </UserControl>

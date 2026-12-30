@@ -8,7 +8,7 @@ using Keywarden.Core.Vault;
 namespace Keywarden.App;
 
 /// <summary>各畫面共用的物件。</summary>
-public sealed record Services(VaultController Vault, BrokerService Broker, ClipboardGuard Clipboard, StartupRegistration Startup, IFilePicker Files, TimeProvider Time, KdfParams ExportKdf, BackupScheduler Backups);
+public sealed record Services(VaultController Vault, BrokerService Broker, ClipboardGuard Clipboard, StartupRegistration Startup, IFilePicker Files, TimeProvider Time, KdfParams ExportKdf, BackupScheduler Backups, UpdateService Updates);
 
 public interface IFilePicker
 {

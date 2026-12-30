@@ -90,10 +90,20 @@ sealed class AppFixture : IDisposable
     public MainWindow Window = null!;
     public VaultController Vault => F.Vault;
 
+    public readonly FakeGitHub Hub = new();
+    public readonly UpdateService Updates;
+    public readonly List<string> Installed = [];
+    public bool InstallerStarts = true;
+    public int Exits;
+
+    UpdateInstaller Installer => new(FakeGitHub.Suffix, path => { Installed.Add(path); return InstallerStarts; });
+
     public AppFixture()
     {
         Broker = new(F.Vault, Approver, F.Time);
-        Services = new(F.Vault, Broker, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1), NewBackups());
+        Updates = new(new(new(Hub, false), F.Dir["home/updates"], new(0, 2, 0), FakeGitHub.Suffix), Installer, Broker, new(0, 2, 0), F.Time);
+        Updates.ExitRequested += () => Exits++;
+        Services = new(F.Vault, Broker, new(Clipboard, F.Time), new(Startup, "keywarden.exe", false), Files, F.Time, new(8192, 1), NewBackups(), Updates);
     }
 
     BackupScheduler NewBackups() => new(F.Vault, new BackupCopies("PC1").Write, F.Dir["home"], F.Time);
@@ -122,6 +132,8 @@ sealed class AppFixture : IDisposable
     {
         Window?.CloseForExit();
         Services.Backups.Dispose();
+        Updates.Dispose();
+        for (var i = 0; Updates.Checking && i < 500; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); } // 下載停下來才能刪暫存目錄
         F.Dispose();
     }
 }

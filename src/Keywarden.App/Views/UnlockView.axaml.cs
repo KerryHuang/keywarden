@@ -19,6 +19,7 @@ public sealed partial class UnlockView : UserControl
         var vault = _vault = services.Vault;
         _backups = vault.ListBackups();
         InitializeComponent();
+        Update.Show(services.Updates);
         BackupList.ItemsSource = _backups.Select(b => b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).ToList();
         BackupList.SelectedIndex = 0;
         SetMode(vault.State == VaultState.Missing ? (_backups.Count > 0 ? Mode.MissingWithBackup : Mode.Create)

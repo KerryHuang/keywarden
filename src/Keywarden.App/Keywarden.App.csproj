@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.*" />
     <ProjectReference Include="../Keywarden.Core/Keywarden.Core.csproj" />
     <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="macOS/replace-app.sh" LogicalName="replace-app.sh" />
     <InternalsVisibleTo Include="Keywarden.Tests" />
   </ItemGroup>
 </Project>
