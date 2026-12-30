@@ -425,4 +425,27 @@ public sealed class MainWindowTests : IDisposable
         Check("PrimaryTextBrush", "PrimaryHoverBrush");
         Check("SelectionTextBrush", "SelectionBackBrush");
     }
+
+    [AvaloniaFact]
+    public async Task 打開類別選單點選後按Esc不會存檔()
+    {
+        var v = await _a.ShowUnlocked(In("網路設備"));
+        var e = await OpenEditor(v);
+        e.CategoryInput.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+        e.KeyPressQwerty(PhysicalKey.F4, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(e.CategoryInput.IsDropDownOpen);
+        Assert.All(Enumerable.Range(0, 4), i => Assert.True(e.CategoryInput.ContainerFromIndex(i)?.IsEffectivelyVisible));
+        var item = e.CategoryInput.ContainerFromIndex(1)!;
+        var root = TopLevel.GetTopLevel(item)!;
+        var at = item.TranslatePoint(new Point(10, item.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(at, MouseButton.Left);
+        root.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((false, "作業系統", true), (e.CategoryInput.IsDropDownOpen, e.CategoryInput.Text, e.IsVisible));
+        e.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await Ui.Until(() => !e.IsVisible);
+        Assert.Equal("網路設備", _a.Vault.Data!.Entries[0].Category);
+        Assert.Null(e.CategoryInput.SelectedItem);
+    }
 }
