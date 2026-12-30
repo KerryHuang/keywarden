@@ -11,7 +11,7 @@
       <TextBlock x:Name="SummaryText" Classes="section" />
       <TextBlock x:Name="EnvironmentText" Classes="hint" />
       <ScrollViewer MaxHeight="100"><TextBlock x:Name="ErrorList" Classes="error" /></ScrollViewer>
-      <TextBlock x:Name="ConflictHint" Classes="hint" Text="{l:T '以下項目已存在。覆蓋會換掉密碼與說明。'}" />
+      <TextBlock x:Name="ConflictHint" Classes="hint" Text="{l:T '以下項目已存在。覆蓋會換掉密碼、說明與類別。'}" />
       <ListBox x:Name="ConflictList" MaxHeight="260">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="views:ConflictRow">

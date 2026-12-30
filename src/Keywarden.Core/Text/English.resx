@@ -135,6 +135,7 @@
   <data name="顯示" xml:space="preserve"><value>Show</value></data>
   <data name="按住顯示密碼" xml:space="preserve"><value>Hold to show the password</value></data>
   <data name="說明" xml:space="preserve"><value>Description</value></data>
+  <data name="類別" xml:space="preserve"><value>Category</value></data>
   <data name="AI 看得到這一欄，不要寫密碼" xml:space="preserve"><value>AI can read this field. Don’t write passwords here</value></data>
   <data name="儲存" xml:space="preserve"><value>Save</value></data>
   <data name="新增帳密" xml:space="preserve"><value>Add credential</value></data>
@@ -152,7 +153,7 @@
   <data name="已匯出 {0} 筆到 {1}" xml:space="preserve"><value>Credentials exported: {0}, to {1}</value></data>
   <data name="匯入" xml:space="preserve"><value>Import</value></data>
   <data name="這個檔案的密碼" xml:space="preserve"><value>Password for this file</value></data>
-  <data name="以下項目已存在。覆蓋會換掉密碼與說明。" xml:space="preserve"><value>These already exist. Overwriting replaces the password and description.</value></data>
+  <data name="以下項目已存在。覆蓋會換掉密碼、說明與類別。" xml:space="preserve"><value>These already exist. Overwriting replaces the password, description and category.</value></data>
   <data name="套用到其餘全部" xml:space="preserve"><value>Apply to all</value></data>
   <data name="略過" xml:space="preserve"><value>Skip</value></data>
   <data name="覆蓋" xml:space="preserve"><value>Overwrite</value></data>

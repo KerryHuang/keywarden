@@ -81,7 +81,7 @@ public sealed partial class LangTests : IDisposable
         var chinese = CsvTransfer.Write(data);
         Lang.Use(Language.English, Taiwan);
         var english = CsvTransfer.Write(data);
-        Assert.StartsWith("Name,Environment,Host,Account,Password,Description\r\n", Encoding.UTF8.GetString(english[3..]));
+        Assert.StartsWith("Name,Environment,Host,Account,Password,Description,Category\r\n", Encoding.UTF8.GetString(english[3..]));
         foreach (var file in new[] { chinese, english })
         {
             var e = Assert.Single(CsvTransfer.Read(file).Rows).Entry;

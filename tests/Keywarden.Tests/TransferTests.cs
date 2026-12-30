@@ -11,11 +11,11 @@ public sealed class TransferTests
     static readonly Dictionary<int, ConflictChoice> NoChoices = [];
 
     static CredentialEntry Entry(string name = "資料庫", string env = "Dev", string password = "p@ss", string host = "db.example") =>
-        new("", name, env, host, "app", password, "說明", Now);
+        new("", name, env, host, "app", password, "說明", Now) { Category = "SQL" };
 
     static VaultData With(params CredentialEntry[] entries) => entries.Aggregate(VaultData.CreateDefault(), (d, e) => d.Upsert(e));
     static ImportSource Csv(string text) => CsvTransfer.Read(Encoding.UTF8.GetBytes(text));
-    static object[] Fields(CredentialEntry e) => [e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description];
+    static object[] Fields(CredentialEntry e) => [e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description, e.Category];
 
     [Fact]
     public void 加密匯出往返六個欄位一致()
@@ -35,7 +35,7 @@ public sealed class TransferTests
     public void 可開啟Windows產生的固定檔()
     {
         var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "export-win.kwx"));
-        Assert.Equal(["資料庫", "PRD", "db.example", "app_rw", "p@ss,\"字\" ", "第一行\n第二行"], Fields(Assert.Single(EncryptedExport.Read(file, Password).Rows).Entry));
+        Assert.Equal(["資料庫", "PRD", "db.example", "app_rw", "p@ss,\"字\" ", "第一行\n第二行", ""], Fields(Assert.Single(EncryptedExport.Read(file, Password).Rows).Entry));
     }
 
     [Theory, InlineData("a,b"), InlineData("say \"hi\""), InlineData("第一行\n第二行"), InlineData("=1+1"), InlineData(" 前後空白 "), InlineData("a\r\nb"), InlineData("")]
@@ -50,11 +50,11 @@ public sealed class TransferTests
     {
         var file = CsvTransfer.Write(With());
         Assert.Equal([0xEF, 0xBB, 0xBF], file[..3]);
-        Assert.Equal("名稱,環境,主機,帳號,密碼,說明", Encoding.UTF8.GetString(file[3..]).Trim());
+        Assert.Equal("名稱,環境,主機,帳號,密碼,說明,類別", Encoding.UTF8.GetString(file[3..]).Trim());
     }
 
     [Fact]
-    public void CSV欄位順序可以不同() => Assert.Equal(["DB", "Dev", "h", "a", "p", "d"], Fields(Assert.Single(Csv("密碼,說明,名稱,環境,主機,帳號\np,d,DB,Dev,h,a\n").Rows).Entry));
+    public void CSV欄位順序可以不同() => Assert.Equal(["DB", "Dev", "h", "a", "p", "d", "c"], Fields(Assert.Single(Csv("密碼,類別,說明,名稱,環境,主機,帳號\np,c,d,DB,Dev,h,a\n").Rows).Entry));
 
     [Fact]
     public void 非UTF8的CSV拒絕()
@@ -120,5 +120,18 @@ public sealed class TransferTests
         var current = With(Entry());
         var plan = ImportPlan.Build(current, Csv("名稱,環境,主機,帳號,密碼,說明\n資料庫,Dev,db.example,app,p2,\n"));
         Assert.Throws<InvalidOperationException>(() => plan.Apply(current, NoChoices));
+    }
+
+    [Theory, InlineData("名稱,環境,主機,帳號,密碼,說明\nDB,Dev,h,a,p,d\n"), InlineData("Name,Environment,Host,Account,Password,Description\nDB,Dev,h,a,p,d\n")]
+    public void 沒有類別欄的舊CSV可以匯入(string text) => Assert.Equal(["DB", "Dev", "h", "a", "p", "d", ""], Fields(Assert.Single(Csv(text).Rows).Entry));
+
+    [Theory, InlineData("名稱,環境,主機,帳號,密碼,說明\n資料庫,Dev,db.example,app,p2,\n", "SQL"),
+     InlineData("名稱,環境,主機,帳號,密碼,說明,類別\n資料庫,Dev,db.example,app,p2,, \n", "SQL"),
+     InlineData("名稱,環境,主機,帳號,密碼,說明,類別\n資料庫,Dev,db.example,app,p2,,網站\n", "網站")]
+    public void 覆蓋時空白類別保留原值(string text, string expected)
+    {
+        var current = With(Entry());
+        var result = ImportPlan.Build(current, Csv(text)).Apply(current, new Dictionary<int, ConflictChoice> { [2] = ConflictChoice.Overwrite });
+        Assert.Equal(("p2", expected), (Assert.Single(result.Entries).Password, result.Entries[0].Category));
     }
 }

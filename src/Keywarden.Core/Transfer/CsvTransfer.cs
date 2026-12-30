@@ -8,15 +8,15 @@ namespace Keywarden.Core.Transfer;
 public static class CsvTransfer
 {
     // 屬於檔案格式，不放進翻譯檔
-    static readonly string[] ChineseHeaders = ["名稱", "環境", "主機", "帳號", "密碼", "說明"];
-    static readonly string[] EnglishHeaders = ["Name", "Environment", "Host", "Account", "Password", "Description"];
+    static readonly string[] ChineseHeaders = ["名稱", "環境", "主機", "帳號", "密碼", "說明", "類別"];
+    static readonly string[] EnglishHeaders = ["Name", "Environment", "Host", "Account", "Password", "Description", "Category"];
 
     public static byte[] Write(VaultData data)
     {
         var text = new StringBuilder();
         void Line(params string[] fields) => text.AppendJoin(',', fields.Select(Quote)).Append("\r\n");
         Line(Lang.IsEnglish ? EnglishHeaders : ChineseHeaders);
-        foreach (var e in data.Entries) Line(e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description);
+        foreach (var e in data.Entries) Line(e.Name, e.Environment, e.Host, e.Account, e.Password, e.Description, e.Category);
         return [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text.ToString())];
     }
 
@@ -33,7 +33,8 @@ public static class CsvTransfer
         var header = records.Count > 0 ? records[0].Fields.Select(h => h.Trim()).ToArray() : [];
         // 兩種標題都接受，但一個檔案只能用一種
         var headers = EnglishHeaders.Intersect(header).Count() > ChineseHeaders.Intersect(header).Count() ? EnglishHeaders : ChineseHeaders;
-        var missing = headers.Except(header).ToList();
+        // 最後的類別可以沒有：0.2.1 以前匯出的檔案沒有這一欄
+        var missing = headers[..^1].Except(header).ToList();
         if (missing.Count > 0) throw new ImportFormatException(T("CSV 缺少欄位標題：{0}", string.Join(T("、"), missing)));
         var index = headers.Select(h => Array.IndexOf(header, h)).ToArray();
 
@@ -41,7 +42,7 @@ public static class CsvTransfer
         foreach (var (line, f) in records.Skip(1))
         {
             if (f.Count != header.Length) throw new ImportFormatException(T("第 {0} 列的欄位數是 {1}，應為 {2}", line, f.Count, header.Length));
-            rows.Add(new(line, new("", f[index[0]], f[index[1]], f[index[2]], f[index[3]], f[index[4]], f[index[5]], default)));
+            rows.Add(new(line, new("", f[index[0]], f[index[1]], f[index[2]], f[index[3]], f[index[4]], f[index[5]], default) { Category = index[6] < 0 ? "" : f[index[6]] }));
         }
         return new(rows.ToImmutable(), []);
     }

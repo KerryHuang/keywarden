@@ -123,4 +123,48 @@ public sealed class VaultDataTests
     [Theory, InlineData("{}"), InlineData("null"), InlineData("""{"Entries":[]}"""), InlineData("""{"Entries":null,"Environments":[]}"""),
      InlineData("""{"Entries":[{"Id":"abc234"}],"Environments":[]}"""), InlineData("not json")]
     public void 內容不完整的Json會拋錯(string json) => Assert.Throws<VaultRuleException>(() => VaultData.FromJson(Encoding.UTF8.GetBytes(json)));
+
+    static CredentialEntry In(string category, string name = "資料庫", string env = "Staging") => Entry(name, env) with { Category = category };
+
+    [Fact]
+    public void 沒有類別的舊保管檔可以開啟()
+    {
+        var json = Encoding.UTF8.GetString(With(Entry()).ToJson()).Replace(",\"Category\":\"\"", "");
+        Assert.DoesNotContain("Category", json);
+        Assert.Equal("", VaultData.FromJson(Encoding.UTF8.GetBytes(json)).Entries[0].Category);
+        var saved = With(In("資料庫"));
+        Assert.Equal("資料庫", VaultData.FromJson(saved.ToJson()).Entries[0].Category);
+    }
+
+    [Fact]
+    public void 類別只差大小寫時沿用既有寫法()
+    {
+        var data = With(In("SQL"), In(" sql ", "NP"));
+        Assert.Equal(["SQL"], data.Categories);
+        Assert.Equal("SQL", data.Entries[1].Category);
+    }
+
+    [Fact]
+    public void 可以改掉唯一一筆的類別大小寫()
+    {
+        var data = With(In("sql"));
+        Assert.Equal(["SQL"], data.Upsert(data.Entries[0] with { Category = "SQL" }).Categories);
+    }
+
+    [Fact]
+    public void 類別清單不含空白與沒人用的()
+    {
+        var data = With(In("網站"), In("", "NP"), In("  ", "OL"));
+        Assert.Equal(["網站"], data.Categories);
+        Assert.Empty(data.Remove(data.Entries[0].Id).Categories);
+    }
+
+    [Fact]
+    public void 搜尋環境與類別同時套用()
+    {
+        var data = With(In("SQL"), In("SQL", env: "Dev"), In("SQL", "NP", "Dev"), In("", "OL", "Dev"));
+        Assert.Equal("Dev", Assert.Single(data.Search("資料庫", "Dev", "SQL")).Environment);
+        Assert.Equal("OL", Assert.Single(data.Search("", null, "")).Name);
+        Assert.Equal(3, data.Search("sql", null).Count());
+    }
 }

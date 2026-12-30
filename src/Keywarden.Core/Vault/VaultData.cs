@@ -10,6 +10,9 @@ namespace Keywarden.Core.Vault;
 public sealed record CredentialEntry(string Id, string Name, string Environment, string Host,
     string Account, string Password, string Description, DateTimeOffset UpdatedAt)
 {
+    /// <summary>選填，空字串表示未分類。不放在建構子：舊保管檔沒有這個欄位，要能照常開啟。</summary>
+    public string Category { get; init; } = "";
+
     // record 預設會印出所有欄位，包含密碼
     public override string ToString() => $"CredentialEntry {Id}";
 }
@@ -39,6 +42,10 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
     [JsonIgnore]
     public IReadOnlyList<string> EnvironmentNames => [.. Environments.Select(e => e.Name)];
 
+    /// <summary>目前用到的類別，不含未分類。</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Categories => [.. Entries.Select(e => e.Category).Where(c => c.Length > 0).DistinctBy(EntryKey.Normalize).Order(StringComparer.CurrentCultureIgnoreCase)];
+
     const string IdAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };
 
@@ -50,7 +57,10 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         if (string.IsNullOrWhiteSpace(entry.Name)) throw new VaultRuleException(T("名稱不能空白"));
         if (string.IsNullOrWhiteSpace(entry.Environment)) throw new VaultRuleException(T("環境不能空白"));
         var env = FindEnvironment(entry.Environment) ?? throw new VaultRuleException(T("沒有「{0}」這個環境", entry.Environment.Trim()));
-        entry = entry with { Name = entry.Name.Trim(), Environment = env.Name };
+        var category = entry.Category.Trim();
+        // 只差大小寫或組字方式時沿用既有寫法；自己這筆不算，才能改掉唯一一筆的寫法
+        category = Entries.FirstOrDefault(e => e.Id != entry.Id && EntryKey.Normalize(e.Category) == EntryKey.Normalize(category))?.Category ?? category;
+        entry = entry with { Name = entry.Name.Trim(), Environment = env.Name, Category = category };
         var key = EntryKey.Of(entry);
         if (Entries.Any(e => e.Id != entry.Id && EntryKey.Of(e) == key)) throw new VaultRuleException(T("已經有名稱、環境、主機、帳號都相同的帳密"));
         if (entry.Id.Length == 0) return this with { Entries = Entries.Add(entry with { Id = NewId() }) };
@@ -98,11 +108,12 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
         return this with { Environments = Environments.Remove(env) };
     }
 
-    public IEnumerable<CredentialEntry> Search(string text, string? environment)
+    /// <param name="category">null 表示全部，空字串表示未分類。</param>
+    public IEnumerable<CredentialEntry> Search(string text, string? environment, string? category = null)
     {
         var needle = EntryKey.Normalize(text);
-        return Entries.Where(e => (environment is null || e.Environment == environment)
-            && (needle.Length == 0 || new[] { e.Name, e.Host, e.Account, e.Description }.Any(v => EntryKey.Normalize(v).Contains(needle, StringComparison.Ordinal))));
+        return Entries.Where(e => (environment is null || e.Environment == environment) && (category is null || e.Category == category)
+            && (needle.Length == 0 || new[] { e.Name, e.Category, e.Host, e.Account, e.Description }.Any(v => EntryKey.Normalize(v).Contains(needle, StringComparison.Ordinal))));
     }
 
     public EnvironmentDef? FindEnvironment(string name) => Environments.FirstOrDefault(e => EntryKey.Normalize(e.Name) == EntryKey.Normalize(name));

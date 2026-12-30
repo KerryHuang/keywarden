@@ -45,6 +45,10 @@ public sealed class AuthorizationTests
     }
 
     [Fact]
+    public void 改類別仍有效() =>
+        Assert.True(Authorized.Upsert(Authorized.Entries[0] with { Category = "SQL" }).IsAuthorized(Request(Authorized)));
+
+    [Fact]
     public void 只換密碼仍有效()
     {
         var d = Authorized.Upsert(Authorized.Entries[0] with { Password = "new" });

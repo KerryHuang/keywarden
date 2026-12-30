@@ -55,7 +55,7 @@
 **Interfaces:**
 - `NavItem(string? Value, string Text, int Count, IBrush? Dot)`，`IsSelected` 會通知變更
 - `VaultView`：`AllButton`、`CategoryNav`、`EnvironmentNav`（`ItemsControl`）、`AuditButton`、`AuthorizationButton`、`SettingsButton`、`LockButton`
-- `EntryEditor(Services, CredentialEntry?, string? environment, string? category)`、`CategoryInput`（`AutoCompleteBox`）
+- `EntryEditor(Services, CredentialEntry?, string? environment, string? category)`、`CategoryInput`（`ComboBox`，`IsEditable="True"`）
 
 - [ ] 測試：點類別與環境同時篩選、再點取消、`AllButton` 清除兩者；從設定頁點類別會回到清單；數字不隨搜尋變；有未填類別才出現「未分類」
 - [ ] 測試：自訂類別存檔後出現在左側與下一次編輯的選單；篩選中的類別消失後回到全部；新增時帶入目前類別
