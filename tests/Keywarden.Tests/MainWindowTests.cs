@@ -86,8 +86,10 @@ public sealed class MainWindowTests : IDisposable
         var v = await _a.ShowUnlocked(In("SQL"));
         v.SearchInput.Text = "db";
         Dispatcher.UIThread.RunJobs();
+        (v.Settings.CurrentPasswordInput.Text, v.Settings.NewPasswordInput.Text, v.Settings.NewRepeatInput.Text) = ("a", "b", "c");
         _a.Vault.Lock();
         _a.View<UnlockView>();
+        Assert.Equal("", v.Settings.CurrentPasswordInput.Text + v.Settings.NewPasswordInput.Text + v.Settings.NewRepeatInput.Text);
         Assert.Equal((0, 0, 0, ""), (v.EntryList.ItemCount, v.CategoryNav.ItemCount, v.EnvironmentNav.ItemCount, v.SearchInput.Text));
     }
 
@@ -329,6 +331,7 @@ public sealed class MainWindowTests : IDisposable
         Assert.Equal(("未分類", 2), Ui.Items(v.CategoryNav).Select(i => (i.Text, i.Count)).Single());
         v.SearchInput.Text = "np";
         await Ui.Until(() => Rows(v).Count == 1);
+        Assert.Equal(("全部帳密 2", "全部帳密 2"), (Avalonia.Automation.AutomationProperties.GetName(v.AllButton), $"全部帳密 {v.AllCount.Text}"));
         Assert.Equal((2, "2"), (Ui.Items(v.EnvironmentNav).Single(i => i.Value == "Staging").Count, v.AllCount.Text));
     }
 
@@ -377,7 +380,7 @@ public sealed class MainWindowTests : IDisposable
         var icons = v.EntryList.GetVisualDescendants().OfType<Button>().ToList();
         Assert.Equal(["複製主機", "複製帳號", "複製密碼", "按住顯示密碼", "編輯", "刪除"], icons.Select(ToolTip.GetTip));
         // 名稱要說得出是哪一筆
-        Assert.All(icons, b => Assert.Equal($"{ToolTip.GetTip(b)} 資料庫 / 測試 / app", Avalonia.Automation.AutomationProperties.GetName(b)));
+        Assert.All(icons, b => Assert.Equal($"{ToolTip.GetTip(b)} 資料庫 / 測試 / db.example / app", Avalonia.Automation.AutomationProperties.GetName(b)));
     }
 
     [AvaloniaFact]

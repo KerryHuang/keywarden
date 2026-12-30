@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -74,9 +75,10 @@ public sealed partial class VaultView : UserControl
     {
         var names = Data.EnvironmentNames;
         AllCount.Text = Data.Entries.Length.ToString();
+        AutomationProperties.SetName(AllButton, $"{T("全部帳密")} {AllCount.Text}");
         EnvironmentNav.ItemsSource = Data.Environments.Select(d => new NavItem(d.Name, EnvironmentNames.Display(d.Name, names), Data.Entries.Count(e => e.Environment == d.Name), EntryRow.Brush(d.Color))).ToList();
         var categories = Data.Categories.Select(c => new NavItem(c, c, Data.Search("", null, c).Count())).ToList();
-        if (Data.Entries.Count(e => e.Category.Length == 0) is > 0 and var none) categories.Add(new("", T("未分類"), none));
+        if (Data.Search("", null, "").Count() is > 0 and var none) categories.Add(new("", T("未分類"), none));
         CategoryNav.ItemsSource = categories;
         CategoryTitle.IsVisible = categories.Count > 0;
         // 篩選中的項目可能剛被改名或刪除
@@ -133,6 +135,7 @@ public sealed partial class VaultView : UserControl
         EntryList.ItemsSource = CategoryNav.ItemsSource = EnvironmentNav.ItemsSource = null;
         Audit.List.ItemsSource = Authorizations.List.ItemsSource = null;
         SearchInput.Text = "";
+        Settings.ClearPasswords();
         (_category, _environment) = (null, null);
     }
 

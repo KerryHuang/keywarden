@@ -33,9 +33,11 @@ public static class CsvTransfer
         var header = records.Count > 0 ? records[0].Fields.Select(h => h.Trim()).ToArray() : [];
         // 兩種標題都接受，但一個檔案只能用一種
         var (headers, other) = EnglishHeaders.Intersect(header).Count() > ChineseHeaders.Intersect(header).Count() ? (EnglishHeaders, ChineseHeaders) : (ChineseHeaders, EnglishHeaders);
-        // 最後的類別可以沒有：0.2.1 以前匯出的檔案沒有這一欄。寫成另一種語言則算混用
-        var missing = (header.Contains(other[^1]) ? headers : headers[..^1]).Except(header).ToList();
+        // 最後的類別可以沒有：0.2.1 以前匯出的檔案沒有這一欄
+        var missing = headers[..^1].Except(header).ToList();
         if (missing.Count > 0) throw new ImportFormatException(T("CSV 缺少欄位標題：{0}", string.Join(T("、"), missing)));
+        // 不能當成沒有類別而默默漏掉
+        if (header.Contains(other[^1])) throw new ImportFormatException(T("CSV 的欄位標題混用了兩種語言：{0}", other[^1]));
         var index = headers.Select(h => Array.IndexOf(header, h)).ToArray();
 
         var rows = ImmutableArray.CreateBuilder<ImportRow>();

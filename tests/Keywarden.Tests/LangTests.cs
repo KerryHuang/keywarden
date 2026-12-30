@@ -91,8 +91,8 @@ public sealed partial class LangTests : IDisposable
         var mixed = Assert.Throws<ImportFormatException>(() => CsvTransfer.Read(Encoding.UTF8.GetBytes("Name,Environment,Host,Account,密碼,說明\nDB,Dev,h,a,p,d\n")));
         Assert.Contains("Password、Description", mixed.Message);
         // 只有類別用另一種語言時，不能當成沒有類別而默默漏掉
-        foreach (var (header, missing) in new[] { ("名稱,環境,主機,帳號,密碼,說明,Category", "類別"), ("Name,Environment,Host,Account,Password,Description,類別", "Category") })
-            Assert.Contains(missing, Assert.Throws<ImportFormatException>(() => CsvTransfer.Read(Encoding.UTF8.GetBytes(header + "\nDB,Dev,h,a,p,d,SQL\n"))).Message);
+        foreach (var (header, row) in new[] { ("名稱,環境,主機,帳號,密碼,說明,Category", "SQL"), ("Name,Environment,Host,Account,Password,Description,類別", "SQL"), ("名稱,環境,主機,帳號,密碼,說明,類別,Category", ",SQL") })
+            Assert.Contains("混用", Assert.Throws<ImportFormatException>(() => CsvTransfer.Read(Encoding.UTF8.GetBytes(header + "\nDB,Dev,h,a,p,d," + row + "\n"))).Message);
     }
 
     [Fact]

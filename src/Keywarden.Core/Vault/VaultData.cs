@@ -44,7 +44,7 @@ public sealed record VaultData(ImmutableArray<CredentialEntry> Entries, Immutabl
 
     /// <summary>目前用到的類別，不含未分類。</summary>
     [JsonIgnore]
-    public IReadOnlyList<string> Categories => [.. Entries.Select(e => e.Category).Where(c => c.Length > 0).DistinctBy(EntryKey.Normalize).Order(StringComparer.CurrentCultureIgnoreCase)];
+    public IReadOnlyList<string> Categories => [.. Entries.Select(e => e.Category).Where(c => EntryKey.Normalize(c).Length > 0).DistinctBy(EntryKey.Normalize).Order(StringComparer.CurrentCultureIgnoreCase)];
 
     const string IdAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
     static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true };

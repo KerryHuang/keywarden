@@ -320,4 +320,5 @@
   <data name="作業系統" xml:space="preserve"><value>Operating system</value></data>
   <data name="網站" xml:space="preserve"><value>Website</value></data>
   <data name="可以選，也可以自己輸入" xml:space="preserve"><value>Choose one or type your own</value></data>
+  <data name="CSV 的欄位標題混用了兩種語言：{0}" xml:space="preserve"><value>The CSV mixes column headers from two languages: {0}</value></data>
 </root>

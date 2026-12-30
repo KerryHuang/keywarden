@@ -157,6 +157,9 @@ public sealed class VaultDataTests
         var data = With(In("網站"), In("", "NP"), In("  ", "OL"));
         Assert.Equal(["網站"], data.Categories);
         Assert.Empty(data.Remove(data.Entries[0].Id).Categories);
+        var blank = data with { Entries = [data.Entries[0] with { Category = " " }] }; // 檔案裡已經是空白字元
+        Assert.Empty(blank.Categories);
+        Assert.Single(blank.Search("", null, ""));
     }
 
     [Fact]
