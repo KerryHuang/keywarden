@@ -345,4 +345,6 @@
   <data name="現在不能使用 {0}，解鎖沒有開啟" xml:space="preserve"><value>{0} isn’t available right now, so {0} unlock is off</value></data>
   <data name="以後用 {0} 解鎖？主密碼仍然有效，留作備用。" xml:space="preserve"><value>Unlock with {0} from now on? Your master password still works as a backup.</value></data>
   <data name="設定 {0}" xml:space="preserve"><value>Set up {0}</value></data>
+  <data name="正在下載新版… {0}" xml:space="preserve"><value>Downloading the new version… {0}</value></data>
+  <data name="下載沒有完成，稍後會自動再試" xml:space="preserve"><value>The download didn’t finish. keywarden will try again later.</value></data>
 </root>

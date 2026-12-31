@@ -65,7 +65,7 @@ public sealed partial class SettingsView : UserControl
     readonly Action _changed;
     readonly ObservableCollection<EnvironmentRow> _environments = [];
     IReadOnlyList<BackupInfo> _backups = [];
-    bool _loading, _settingHello;
+    bool _loading, _settingHello, _downloading;
 
     /// <param name="changed">環境有變更，通知清單重新整理。</param>
     public SettingsView(Services services, Action changed)
@@ -76,6 +76,8 @@ public sealed partial class SettingsView : UserControl
         VersionText.Text = $"keywarden {services.Updates.Current.ToString(3)}";
         CheckUpdateButton.IsVisible = services.Updates.Available;
         if (!services.Updates.Available) UpdateText.Text = T("不是從安裝位置執行，不會檢查更新");
+        AttachedToVisualTree += (_, _) => { services.Updates.ProgressChanged += ShowDownload; services.Updates.Changed += ShowDownload; ShowDownload(); };
+        DetachedFromVisualTree += (_, _) => { services.Updates.ProgressChanged -= ShowDownload; services.Updates.Changed -= ShowDownload; };
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += RefreshFolders; RefreshFolders(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= RefreshFolders;
@@ -262,10 +264,22 @@ public sealed partial class SettingsView : UserControl
         return null;
     });
 
+    /// <summary>背景下載時也顯示；看過進度的人要知道結果。</summary>
+    void ShowDownload()
+    {
+        var updates = _services.Updates;
+        if (updates.Progress is { } p)
+            UpdateText.Text = T("正在下載新版… {0}", p.Total is { } total ? $"{Math.Min(100, p.Received * 100 / total)}%" : $"{p.Received >> 20} MB");
+        else if (_downloading)
+            UpdateText.Text = updates.Ready is { } ready ? T("新版 {0} 已備妥", ready.Version.ToString(3)) : T("下載沒有完成，稍後會自動再試");
+        _downloading = updates.Progress is not null;
+    }
+
     async void OnCheckUpdate(object? sender, RoutedEventArgs e)
     {
         CheckUpdateButton.IsEnabled = false;
         UpdateText.Text = T("正在檢查…");
+        ShowDownload(); // 背景已在下載
         try
         {
             UpdateText.Text = await Vault.WhileUnlocked(_services.Updates.CheckAsync()) switch
