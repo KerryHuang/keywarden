@@ -44,7 +44,7 @@ sealed unsafe partial class MacTouchKey : IUserKey
     {
         CheckReady(cancel);
         var length = state.Length > 4 + PeerSize ? BinaryPrimitives.ReadInt32LittleEndian(state) : 0;
-        if (length <= 0 || state.Length != 4 + (long)length + PeerSize) throw new UserKeyException(UserKeyError.Lost);
+        if (length is <= 0 or > MaxBlob || state.Length != 4 + (long)length + PeerSize) throw new UserKeyException(UserKeyError.Lost);
         var shared = new byte[SecretSize];
         var context = kw_touch_new();
         try

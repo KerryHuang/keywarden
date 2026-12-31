@@ -120,13 +120,19 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         };
     }
 
+    /// <summary>已作廢的驗證還沒結束；Windows 的驗證視窗只有使用者能關。</summary>
+    public bool ClosingPrompt => _verifying is { Cancel.IsCancellationRequested: true };
+
     /// <summary>驗證本人後解鎖；已有驗證在進行就等同一個。</summary>
     /// <param name="byUser">使用者自己要解鎖。否則是程式或 AI 的要求，全部離開後這次驗證就作廢。</param>
     /// <param name="cancel">這個要求不再等待。</param>
     public async Task<HelloResult> UnlockWithHelloAsync(bool byUser, CancellationToken cancel = default)
     {
+        var requests = _lockRequests;
+        // 取消後系統的驗證視窗可能還開著，等它關閉才開下一個
         while (_verifying is { Cancel.IsCancellationRequested: true } old)
             try { await old.Task.WaitAsync(cancel); } catch (OperationCanceledException) { return HelloResult.Superseded; }
+        if (requests != _lockRequests) return HelloResult.Superseded; // 等待時又上鎖
         if (_session is not null) return HelloResult.Unlocked;
         var verification = _verifying;
         if (verification is null)
@@ -162,7 +168,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
             if (method is not (UnlockMethod.Hello or UnlockMethod.Upgrade)) return HelloResult.Unavailable;
             key = await Task.Run(() => method == UnlockMethod.Hello ? hello.Load(T("解鎖 keywarden"), cancel) : Upgrade(cancel));
             if (cancel.IsCancellationRequested) return HelloResult.Superseded;
-            await OpenAsync(() => store.UnlockWithKey(key), requests);
+            await OpenAsync(() => store.UnlockWithKey(key), requests, cancel);
             if (_session is null) return HelloResult.Superseded;
             await TryDropLegacyAsync();
             return HelloResult.Unlocked;
@@ -177,7 +183,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         catch (SealedFileException)
         {
             if (cancel.IsCancellationRequested) return HelloResult.Superseded;
-            if (HelloEnabled) _helloLost = true; else await DropUselessLegacyAsync();
+            if (HelloEnabled) _helloLost = true; else _legacyLost = true;
             return HelloResult.Lost;
         }
         finally
@@ -226,10 +232,10 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         try
         {
             if (key is null) throw new SealedFileException("");
-            await OpenAsync(() => store.UnlockWithKey(key), requests);
+            await OpenAsync(() => store.UnlockWithKey(key), requests, CancellationToken.None);
             return _session is not null;
         }
-        catch (SealedFileException) { await DropUselessLegacyAsync(); return false; }
+        catch (SealedFileException) { _legacyLost = true; return false; }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
@@ -273,6 +279,9 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         finally { _helloGate.Release(); }
     }
 
+    /// <summary>只刪除 0.4.0 留下的舊金鑰，不影響 Hello。</summary>
+    public Task ForgetLegacyAsync() => DropLegacyAsync();
+
     /// <summary>先刪金鑰再改設定；刪不掉時設定還在，下次解鎖會再刪。</summary>
     async Task DropLegacyAsync()
     {
@@ -284,13 +293,6 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
     async Task TryDropLegacyAsync()
     {
         try { await DropLegacyAsync(); } catch (Exception e) when (e is KeyStoreException or IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>舊金鑰打不開保管檔，留著沒有用；保留設定，用主密碼解鎖後才會提議設定 Hello。</summary>
-    async Task DropUselessLegacyAsync()
-    {
-        _legacyLost = true;
-        try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
     }
 
     /// <returns>需要告訴使用者的提示；null 表示全部完成。</returns>
@@ -375,6 +377,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
             _lockRequests++; // 還在等金鑰推導的解鎖拿到的是還原前的內容，要作廢
             CancelHello();
             CloseSession();
+            _legacyLost = false; // 先前可能只是檔案損壞
         }
         Restored?.Invoke();
         StateChanged?.Invoke();
@@ -468,16 +471,17 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
 
     VaultSession Session => _session ?? throw new InvalidOperationException(T("已上鎖"));
 
-    Task OpenAsync(Func<VaultSession> open) => OpenAsync(open, _lockRequests);
+    Task OpenAsync(Func<VaultSession> open) => OpenAsync(open, _lockRequests, CancellationToken.None);
 
     /// <param name="requests">開始解鎖時的上鎖要求次數。</param>
-    async Task OpenAsync(Func<VaultSession> open, int requests)
+    /// <param name="cancel">開檔途中取消的話，開好也不解鎖。</param>
+    async Task OpenAsync(Func<VaultSession> open, int requests, CancellationToken cancel)
     {
         if (_session is not null) throw new InvalidOperationException(T("已經解鎖"));
         // 開啟時可能會寫回檔案（還原後清授權），不能和還原交錯
         var session = await Task.Run(() => { lock (_gate) return open(); });
         // 推導金鑰的期間電腦可能已鎖定，以上鎖要求為準
-        if (requests != _lockRequests || _session is not null) { session.Dispose(); return; }
+        if (requests != _lockRequests || cancel.IsCancellationRequested || _session is not null) { session.Dispose(); return; }
         _session = session;
         WritePendingAudit(session);
         PurgeExpired(session);

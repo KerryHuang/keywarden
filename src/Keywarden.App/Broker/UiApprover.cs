@@ -21,7 +21,7 @@ sealed class UiApprover(VaultController vault, Action<string> showMain, TimeProv
         try
         {
             showMain(source is null ? T("有程式要求列出帳密的名稱。解鎖後才會提供，不含帳號與密碼。")
-                : T("「{0}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。", Describe.Source(source)));
+                : T("「{0}」（自報，未驗證）要求使用帳密。解鎖後，已授權的要求會直接執行，其餘會再請你核准。", Describe.Source(source)));
             var within = unlocked.Task.WaitAsync(UnlockWithin, time, cancel);
             if (vault.HelloEnabled && vault.AutoPrompt) _ = VerifyAsync(waiting.Token);
             await within;

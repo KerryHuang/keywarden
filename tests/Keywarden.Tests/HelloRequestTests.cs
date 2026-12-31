@@ -99,9 +99,16 @@ public sealed class HelloRequestTests : IDisposable
         await Until(() => _f.UserKey.Prompts == 1);
         _f.Time.Advance(TimeSpan.FromMinutes(2));
         Assert.Equal(BrokerError.Locked, Error(await run));
-        pass();
-        await Task.Delay(100, Ct);
+        await PassAndEnd(pass);
         Assert.Equal((VaultState.Locked, false), (V.State, Ran));
+    }
+
+    /// <summary>通過驗證，並等這次驗證真的結束。</summary>
+    async Task PassAndEnd(Action pass)
+    {
+        pass();
+        await V.UnlockWithHelloAsync(false, new CancellationToken(true));
+        for (var i = 0; i < 10; i++) await Task.Delay(20, Ct);
     }
 
     [Fact]
@@ -114,8 +121,7 @@ public sealed class HelloRequestTests : IDisposable
         await Until(() => _f.UserKey.Prompts == 1);
         gone.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        pass();
-        await Task.Delay(100, Ct);
+        await PassAndEnd(pass);
         Assert.Equal((VaultState.Locked, false), (V.State, Ran));
     }
 

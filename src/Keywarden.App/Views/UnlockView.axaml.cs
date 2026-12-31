@@ -50,7 +50,7 @@ public sealed partial class UnlockView : UserControl
 
     async void Verify()
     {
-        ShowError(null);
+        ShowError(_vault.ClosingPrompt ? T("先前的 {0} 視窗還開著，請先關閉它。", UserKeys.Name) : null);
         SubmitButton.IsEnabled = false;
         try { await _vault.UnlockWithHelloAsync(true); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }

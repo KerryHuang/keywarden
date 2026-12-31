@@ -24,6 +24,28 @@ public sealed class UserKeyTests : IDisposable
         Assert.Equal(_key.Status() == UserKeyStatus.Available ? UserKeyError.Lost : UserKeyError.Unavailable, error);
     }
 
+    /// <summary>格式正確、但不是這台電腦的金鑰。</summary>
+    [Fact]
+    public void Mac的金鑰內容不對時回報失效()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS() && _key.Status() == UserKeyStatus.Available, "需要 Touch ID 函式庫");
+        var state = new byte[4 + 427 + 65];
+        Random.Shared.NextBytes(state);
+        BitConverter.TryWriteBytes(state, 427);
+        using var peer = System.Security.Cryptography.ECDiffieHellman.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var q = peer.ExportParameters(false).Q;
+        byte[] point = [4, .. q.X!, .. q.Y!];
+        point.CopyTo(state, 4 + 427);
+        Assert.Equal(UserKeyError.Lost, Assert.Throws<UserKeyException>(() => _key.Derive(state, "測試", Ct)).Error);
+    }
+
+    [Theory, InlineData(0), InlineData(31), InlineData(100)]
+    public void 內容長度不對時回報失效(int length)
+    {
+        Assert.SkipUnless(_key.Status() == UserKeyStatus.Available, "這台電腦不能驗證");
+        Assert.Equal(UserKeyError.Lost, Assert.Throws<UserKeyException>(() => _key.Derive(new byte[length], "測試", Ct)).Error);
+    }
+
     [Fact]
     public void 重複刪除不拋錯()
     {

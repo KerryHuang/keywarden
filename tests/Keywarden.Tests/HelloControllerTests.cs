@@ -265,6 +265,72 @@ public sealed class HelloControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task 保管檔損壞時保留舊金鑰且還原後仍可升級()
+    {
+        _f.CreateLegacy(_f.Entry());
+        var (file, copy) = (_f.Store.FilePath, _f.Dir["copy.kwv"]);
+        File.Copy(file, copy);
+        File.WriteAllBytes(file, File.ReadAllBytes(file)[..20]);
+        Assert.Equal(HelloResult.Lost, await V.UnlockWithHelloAsync(true, Ct));
+        Assert.NotNull(_f.Keys.Key); // 忘記主密碼的人只能靠它打開備份
+        await V.RestoreFileAsync(copy);
+        Assert.Equal(HelloResult.Unlocked, await V.UnlockWithHelloAsync(true, Ct));
+        Assert.Single(V.Data!.Entries);
+    }
+
+    [Fact]
+    public async Task 驗證通過後正在開檔時要求離開就不解鎖()
+    {
+        await _f.LockedWithHello();
+        using var release = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim();
+        var gate = (Lock)typeof(VaultController).GetField("_gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(V)!;
+        var holder = new Thread(() => { lock (gate) { held.Set(); release.Wait(5000, CancellationToken.None); } });
+        holder.Start();
+        held.Wait(Ct);
+        using var gone = new CancellationTokenSource();
+        var ended = new TaskCompletionSource();
+        V.HelloEnded += _ => ended.TrySetResult();
+        var unlock = V.UnlockWithHelloAsync(false, gone.Token);
+        await Prompted();
+        await Task.Delay(100, Ct); // 進入開檔
+        gone.Cancel();
+        Assert.Equal(HelloResult.Superseded, await Soon(unlock));
+        release.Set();
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(VaultState.Locked, V.State);
+    }
+
+    [Fact]
+    public async Task 設定途中上鎖後才通過也不開啟()
+    {
+        _f.CreateFile();
+        await V.UnlockAsync(Password);
+        var pass = _f.UserKey.Hold(false);
+        var enable = V.EnableHelloAsync();
+        await Prompted();
+        V.Lock();
+        pass();
+        Assert.Equal(HelloResult.Superseded, await Soon(enable));
+        Assert.Equal((false, null), (V.HelloEnabled, _f.UserKey.Hardware));
+    }
+
+    [Fact]
+    public async Task 排隊等前一次驗證結束時再上鎖就作廢()
+    {
+        await _f.LockedWithHello();
+        var pass = _f.UserKey.Hold(false);
+        var first = V.UnlockWithHelloAsync(true, Ct);
+        await Prompted();
+        V.Lock();
+        var second = V.UnlockWithHelloAsync(true, Ct);
+        V.Lock();
+        pass();
+        Assert.Equal((HelloResult.Superseded, HelloResult.Superseded), (await Soon(first), await Soon(second)));
+        Assert.Equal((VaultState.Locked, 1), (V.State, _f.UserKey.Prompts));
+    }
+
+    [Fact]
     public async Task 升級時舊金鑰已失效就改用主密碼()
     {
         _f.CreateLegacy();

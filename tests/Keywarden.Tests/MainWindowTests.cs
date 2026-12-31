@@ -196,6 +196,19 @@ public sealed class MainWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task 等剪貼簿時列已換成別筆就不顯示在按鈕上()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var b = Copy(v, "CopyHost");
+        _a.Clipboard.Busy = true;
+        Ui.Click(b);
+        b.DataContext = new EntryRow(_a.F.Entry("B"), "", "");
+        _a.Clipboard.Busy = false;
+        await Ui.Until(() => { _a.F.Time.Advance(TimeSpan.FromMilliseconds(100)); return v.StatusText.Text?.Contains("已複製主機") == true; });
+        Assert.DoesNotContain("done", b.Classes);
+    }
+
+    [AvaloniaFact]
     public async Task 列換成別筆時不留下已複製()
     {
         var v = await _a.ShowUnlocked(_a.F.Entry());

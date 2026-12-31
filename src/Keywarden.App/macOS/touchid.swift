@@ -14,11 +14,10 @@ private func code(_ error: Error) -> Int32 {
         default: return unavailable
         }
     }
-    if e.domain == NSOSStatusErrorDomain {
-        if e.code == Int(errSecUserCanceled) { return canceled }
-        if e.code == Int(errSecInteractionNotAllowed) { return unavailable } // 螢幕鎖定中
-    }
-    return lost // 金鑰不屬於這台電腦，或已不能使用
+    if e.domain == NSOSStatusErrorDomain && e.code == Int(errSecUserCanceled) { return canceled }
+    // 內容損壞或不屬於這台電腦，實測都是這一個；其他錯誤可能只是暫時的，不能當成失效
+    if e.domain == "CryptoTokenKit" && e.code == -3 { return lost }
+    return unavailable
 }
 
 /// 0 可用、1 這台電腦沒有、2 暫時不能用

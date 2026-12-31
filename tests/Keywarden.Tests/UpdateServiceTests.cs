@@ -171,6 +171,21 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task 已有備妥的版本時再下載失敗不會說成備妥()
+    {
+        var v = await OpenReady();
+        v.Tabs.SelectedIndex = 3;
+        await Ui.Until(() => v.Settings.CheckUpdateButton.IsEffectivelyVisible);
+        var half = new TaskCompletionSource();
+        (_a.Hub.Tag, _a.Hub.Name, _a.Hub.Half) = ("v0.4.0", "keywarden-0.4.0" + FakeGitHub.Suffix, half.Task);
+        var check = U.CheckAsync();
+        await Ui.Until(() => v.Settings.UpdateText.Text?.Contains("正在下載") == true);
+        half.SetException(new IOException("reset"));
+        await Ui.Until(() => check.IsCompleted);
+        Assert.Contains("下載沒有完成", v.Settings.UpdateText.Text);
+    }
+
+    [AvaloniaFact]
     public async Task 背景檢查失敗不顯示且之後會再查()
     {
         var v = await _a.ShowUnlocked();

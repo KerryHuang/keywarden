@@ -35,6 +35,8 @@ public sealed class UpdateService : IDisposable
     public bool Checking => _check is not null;
     /// <summary>下載進度；沒在下載時為 null。</summary>
     public DownloadProgress? Progress { get; private set; }
+    /// <summary>上次檢查或下載沒有成功；先前備妥的版本可能還在。</summary>
+    public bool LastCheckFailed { get; private set; }
     /// <summary>已下載、等使用者安裝的新版。</summary>
     public Ready? Ready { get; private set; }
     /// <summary>正在安裝，程式即將結束。</summary>
@@ -71,6 +73,7 @@ public sealed class UpdateService : IDisposable
         {
             var result = await check;
             if (_check != check) return result; // 另一個等待的人已經處理
+            LastCheckFailed = result is CheckFailed;
             // 失敗時保留先前備妥的新版，安裝前還會再驗證
             if (result is not CheckFailed) (Ready, Problem) = (result as Ready, null);
             return result;

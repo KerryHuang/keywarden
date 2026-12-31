@@ -20,10 +20,12 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
     const int CreateFromByteArray = 9, CopyToByteArray = 10; // ICryptographicBufferStatics
     const int GetResults = 8, AsyncStatus = 7, AsyncCancel = 9; // IAsyncOperation、IAsyncInfo
     const int Success = 0, NotFound = 2, UserCanceled = 3, UserPrefersPassword = 4; // KeyCredentialStatus
-    const int StateSize = 32, RemoteSession = 0x1000;
+    const int StateSize = 32, RemoteSession = 0x1000, Poll = 30;
 
     // 系統呼叫需要 MTA；整個程式留著一份，不必管目前在哪個執行緒
     static readonly nint Mta = CoIncrementMTAUsage(out var cookie) >= 0 ? cookie : 0;
+
+    static readonly Lock Prompting = new(); // 同時只有一個驗證視窗
 
     public string Platform => "windows";
 
@@ -34,7 +36,7 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
         {
             using var manager = Factory("Windows.Security.Credentials.KeyCredentialManager", ManagerId);
             using var operation = manager.Get(IsSupported);
-            Wait(operation, CancellationToken.None);
+            Wait(operation, CancellationToken.None, false);
             byte supported;
             Check(((delegate* unmanaged<void*, byte*, int>)operation[GetResults])(operation.Pointer, &supported));
             return supported != 0 ? UserKeyStatus.Available : UserKeyStatus.None;
@@ -42,7 +44,9 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
         catch (UserKeyException) { return UserKeyStatus.Unavailable; }
     }
 
-    public UserKeySecret Create(string reason, CancellationToken cancel)
+    public UserKeySecret Create(string reason, CancellationToken cancel) { lock (Prompting) return CreateOne(cancel); }
+
+    UserKeySecret CreateOne(CancellationToken cancel)
     {
         CheckReady(cancel);
         using var manager = Factory("Windows.Security.Credentials.KeyCredentialManager", ManagerId);
@@ -55,23 +59,27 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
         using (var credential = Credential(result))
         {
             var state = RandomNumberGenerator.GetBytes(StateSize);
-            var signature = Sign(credential, state, cancel);
             using var rsa = RSA.Create();
             using var publicKey = credential.Get(RetrievePublicKey);
-            rsa.ImportSubjectPublicKeyInfo(Bytes(publicKey), out _);
-            // 別種格式每次簽章都不同，之後會算不出同一個秘密
-            if (!rsa.VerifyData(state, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
+            var signature = Sign(credential, state, cancel);
+            try
             {
-                CryptographicOperations.ZeroMemory(signature);
-                throw new UserKeyException(UserKeyError.Unavailable);
+                rsa.ImportSubjectPublicKeyInfo(Bytes(publicKey), out _);
+                // 別種格式每次簽章都不同，之後會算不出同一個秘密
+                if (!rsa.VerifyData(state, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) throw new UserKeyException(UserKeyError.Unavailable);
+                return new(state, UserKeys.ToSecret(signature));
             }
-            return new(state, UserKeys.ToSecret(signature));
+            catch (CryptographicException) { throw new UserKeyException(UserKeyError.Unavailable); }
+            finally { CryptographicOperations.ZeroMemory(signature); }
         }
     }
 
-    public byte[] Derive(byte[] state, string reason, CancellationToken cancel)
+    public byte[] Derive(byte[] state, string reason, CancellationToken cancel) { lock (Prompting) return DeriveOne(state, cancel); }
+
+    byte[] DeriveOne(byte[] state, CancellationToken cancel)
     {
         CheckReady(cancel);
+        if (state.Length != StateSize) throw new UserKeyException(UserKeyError.Lost);
         using var manager = Factory("Windows.Security.Credentials.KeyCredentialManager", ManagerId);
         using var operation = OnName(manager, Open);
         using var result = Finish(operation, cancel);
@@ -85,7 +93,7 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
         {
             using var manager = Factory("Windows.Security.Credentials.KeyCredentialManager", ManagerId);
             using var operation = OnName(manager, DeleteKey);
-            Wait(operation, CancellationToken.None);
+            Wait(operation, CancellationToken.None, false);
         }
         catch (UserKeyException) { /* 本來就沒有；真的刪不掉也只剩一把沒有用途的金鑰 */ }
     }
@@ -152,32 +160,49 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
 
     static Com Finish(Com operation, CancellationToken cancel)
     {
-        Wait(operation, cancel);
+        Wait(operation, cancel, true);
         return operation.Get(GetResults);
     }
 
-    /// <summary>取消時立即返回，不等使用者關掉驗證視窗。</summary>
-    static void Wait(Com operation, CancellationToken cancel)
+    /// <param name="prompts">會跳出驗證視窗。取消後系統不會關掉它，也不讓別的程式關，所以等使用者關閉才返回，免得又開一個。</param>
+    static void Wait(Com operation, CancellationToken cancel, bool prompts)
     {
         const int started = 0, completed = 1, canceled = 2;
         using var info = operation.As(AsyncInfoId);
-        var raised = false;
+        var others = Dialog(); // 別的程式正在驗證
+        nint window = 0;
+        var asked = false;
         while (true)
         {
             int status;
             Check(((delegate* unmanaged<void*, int*, int>)info[AsyncStatus])(info.Pointer, &status));
+            if (status != started && cancel.IsCancellationRequested) break;
             if (status == completed) return;
             if (status == canceled) throw new UserKeyException(UserKeyError.Canceled);
             if (status != started) throw new UserKeyException(UserKeyError.Unavailable);
-            if (cancel.WaitHandle.WaitOne(30))
+            if (prompts && window == 0 && Dialog() is not 0 and var found && found != others)
             {
-                ((delegate* unmanaged<void*, int>)info[AsyncCancel])(info.Pointer);
-                throw new UserKeyException(UserKeyError.Canceled);
+                window = found;
+                SetForegroundWindow(window); // 有時開在其他視窗後面
             }
-            // 系統的驗證視窗有時開在其他視窗後面
-            if (!raised && FindWindowW("Credential Dialog Xaml Host", null) is not 0 and var window) raised = SetForegroundWindow(window) != 0;
+            if (asked) Thread.Sleep(Poll);
+            else if (cancel.WaitHandle.WaitOne(Poll))
+            {
+                _ = ((delegate* unmanaged<void*, int>)info[AsyncCancel])(info.Pointer);
+                asked = true;
+            }
         }
+        // 剛開始就取消的話，視窗可能晚一點才出現
+        for (var i = 0; prompts && window == 0 && i < 30; i++)
+        {
+            Thread.Sleep(Poll);
+            if (Dialog() is not 0 and var late && late != others) window = late;
+        }
+        while (window != 0 && IsWindowVisible(window) != 0) Thread.Sleep(Poll);
+        throw new UserKeyException(UserKeyError.Canceled);
     }
+
+    static nint Dialog() => FindWindowW("Credential Dialog Xaml Host", null);
 
     static Com Factory(string type, Guid id)
     {
@@ -232,4 +257,5 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
     [LibraryImport("user32")] private static partial int GetSystemMetrics(int index);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowW(string type, string? title);
     [LibraryImport("user32")] private static partial int SetForegroundWindow(nint window);
+    [LibraryImport("user32")] private static partial int IsWindowVisible(nint window);
 }

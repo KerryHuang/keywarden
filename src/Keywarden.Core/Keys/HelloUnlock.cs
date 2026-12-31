@@ -28,6 +28,11 @@ public sealed class HelloUnlock(IUserKey key, string path)
         try
         {
             var (state, secret) = key.Create(reason, cancel);
+            if (cancel.IsCancellationRequested) // 系統視窗關不掉，取消後使用者才通過
+            {
+                CryptographicOperations.ZeroMemory(secret);
+                throw new UserKeyException(UserKeyError.Canceled);
+            }
             Write(dataKey, state, secret);
         }
         catch

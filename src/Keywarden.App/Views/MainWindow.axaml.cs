@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
     async void OnFollowUp(HelloFollowUp followUp)
     {
         var vault = _services.Vault;
+        if (!IsVisible) return; // 解鎖後立刻關了視窗；之後可到設定頁開啟
         if (followUp == HelloFollowUp.Offer && !await ConfirmDialog.AskAsync(this, vault, T("以後用 {0} 解鎖？主密碼仍然有效，留作備用。", UserKeys.Name), T("設定 {0}", UserKeys.Name))) return;
         if (vault.State != VaultState.Unlocked) return;
         string? text;

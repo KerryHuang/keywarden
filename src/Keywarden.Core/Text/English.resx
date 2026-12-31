@@ -75,7 +75,6 @@
   <data name="環境變數的名稱或內容不正確" xml:space="preserve"><value>An environment variable’s name or value is invalid</value></data>
   <data name="看不懂這個要求，kw 與 keywarden 的版本可能不同" xml:space="preserve"><value>The request was not understood. kw and keywarden may be different versions</value></data>
   <data name="處理要求時發生錯誤（{0}）" xml:space="preserve"><value>An error occurred while handling the request ({0})</value></data>
-  <data name="「{0}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。" xml:space="preserve"><value>“{0}” (self-reported, not verified) wants to use a credential. You’ll be asked to approve it after unlocking.</value></data>
   <data name="剪貼簿正被其他程式使用，請再試一次" xml:space="preserve"><value>Another program is using the clipboard. Try again</value></data>
   <data name="keywarden 匯出檔或 CSV" xml:space="preserve"><value>keywarden export or CSV</value></data>
   <data name="無法讀寫檔案：{0}" xml:space="preserve"><value>Can’t read or write the file: {0}</value></data>
@@ -348,4 +347,7 @@
   <data name="下載沒有完成，稍後會自動再試" xml:space="preserve"><value>The download didn’t finish. keywarden will try again later.</value></data>
   <data name="已產生新密碼" xml:space="preserve"><value>New password generated</value></data>
   <data name="已上鎖時會先請你解鎖，沒有人在場就不會執行。" xml:space="preserve"><value>When keywarden is locked, you’re asked to unlock it first. If no one is there, the program won’t run.</value></data>
+  <data name="「{0}」（自報，未驗證）要求使用帳密。解鎖後，已授權的要求會直接執行，其餘會再請你核准。" xml:space="preserve"><value>“{0}” (self-reported, not verified) wants to use credentials. After you unlock, requests you’ve already authorized run right away. You’ll be asked to approve the rest.</value></data>
+  <data name=" 0.4.0 留下的舊金鑰還沒刪掉，請按「不再記住這台電腦」。" xml:space="preserve"><value> The old key from 0.4.0 hasn’t been deleted yet. Select “Forget this computer”.</value></data>
+  <data name="先前的 {0} 視窗還開著，請先關閉它。" xml:space="preserve"><value>An earlier {0} window is still open. Close it first.</value></data>
 </root>

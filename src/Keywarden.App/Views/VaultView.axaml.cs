@@ -205,7 +205,14 @@ public sealed partial class VaultView : UserControl
     async void Copy(object? sender, Task copy, string done)
     {
         Feedback.Clear();
-        try { await copy; ShowStatus(done); Feedback.Show((Control)sender!, done); }
+        var button = (Control)sender!;
+        var row = button.DataContext;
+        try
+        {
+            await copy;
+            ShowStatus(done);
+            if (button.DataContext == row) Feedback.Show(button, done); // 等剪貼簿時清單可能捲動過
+        }
         catch (ClipboardBusyException ex) { ShowStatus(ex.Message); }
     }
 
@@ -236,7 +243,7 @@ public sealed partial class VaultView : UserControl
     }
 
     /// <summary>設定頁以外的操作完成後的訊息。</summary>
-    internal void ShowMessage(string text) { ShowStatus(text); Settings.Refresh(); }
+    internal void ShowMessage(string text) { ShowStatus(text); Settings.RefreshHello(); }
 
     /// <summary>新訊息會取代上一次刪除的「復原」。</summary>
     void ShowStatus(string text) => (StatusText.Text, UndoButton.IsVisible) = (text, false);

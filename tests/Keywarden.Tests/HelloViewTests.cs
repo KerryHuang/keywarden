@@ -103,6 +103,25 @@ public sealed class HelloViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task 作廢的驗證視窗還開著時說明並在關閉後重新驗證()
+    {
+        await ShowLocked();
+        var close = Key.Hold(false);
+        _a.Window.PromptUnlock();
+        await Ui.Until(() => Key.Prompts == 1);
+        Vault.Lock();
+        var v = _a.View<UnlockView>();
+        _a.Window.PromptUnlock();
+        // 前一次仍佔著畫面的按鈕時，再按一次
+        await Ui.Until(() => v.ErrorText.Text?.Contains("請先關閉") == true);
+        Assert.Equal((1, VaultState.Locked), (Key.Prompts, Vault.State));
+        Key.OnPrompt = null;
+        close();
+        await Ui.Until(() => _a.Window.Content is VaultView);
+        Assert.Equal(2, Key.Prompts);
+    }
+
+    [AvaloniaFact]
     public async Task 已改用主密碼時打開主視窗不再跳驗證()
     {
         var v = await ShowLocked();
@@ -172,8 +191,7 @@ public sealed class HelloViewTests : IDisposable
         await Settle();
         Assert.Equal(0, Key.Prompts);
         Ui.Click(v.SubmitButton);
-        await Ui.Until(() => _a.Window.Content is VaultView);
-        Assert.Null(_a.F.Keys.Key);
+        await Ui.Until(() => _a.Window.Content is VaultView && _a.F.Keys.Key is null);
     }
 
     [AvaloniaFact]
@@ -242,6 +260,58 @@ public sealed class HelloViewTests : IDisposable
         await Ui.Until(() => s.HelloText.Text?.Contains(reason) == true);
         Assert.False(s.HelloButton.IsEffectivelyEnabled);
         Assert.False(s.ForgetButton.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task 舊金鑰沒刪掉時設定頁說明且可單獨刪除()
+    {
+        _a.F.CreateLegacy(_a.F.Entry());
+        _a.F.Keys.FailDelete = true;
+        Assert.Equal(HelloResult.Unlocked, await Vault.UnlockWithHelloAsync(true, TestContext.Current.CancellationToken));
+        var s = await ShowSettings();
+        await Ui.Until(() => s.HelloText.Text!.Contains("舊金鑰"));
+        _a.F.Keys.FailDelete = false;
+        Ui.Click(s.ForgetButton);
+        await Ui.Until(() => _a.F.Keys.Key is null && !s.ForgetButton.IsVisible);
+        Assert.True(Vault.HelloEnabled);
+        Assert.DoesNotContain("舊金鑰", s.HelloText.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task 畫面開著時刪掉舊金鑰按鈕就消失()
+    {
+        _a.F.CreateLegacy(_a.F.Entry());
+        Key.KeyStatus = UserKeyStatus.None;
+        Assert.True(await Vault.UnlockLegacyAsync());
+        var s = await ShowSettings();
+        Assert.True(s.ForgetButton.IsVisible);
+        await Vault.ChangePasswordAsync(Password, "second password 2");
+        await Ui.Until(() => !s.ForgetButton.IsVisible);
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public async Task 解鎖後立刻關閉視窗不出錯(bool renew)
+    {
+        if (renew) { await _a.F.LockedWithHello(); Key.Hardware = null; await Vault.UnlockWithHelloAsync(true, TestContext.Current.CancellationToken); }
+        else _a.F.CreateLegacy();
+        _a.Show();
+        _a.Window.Hide();
+        await Vault.UnlockAsync(Password);
+        await Settle();
+        Assert.Equal((VaultState.Unlocked, 0), (Vault.State, Key.Prompts));
+        Assert.Empty(_a.Window.OwnedWindows);
+    }
+
+    [AvaloniaFact]
+    public async Task 開啟Hello不會丟掉還沒儲存的環境()
+    {
+        var s = await OpenSettings();
+        await Ui.Until(() => s.HelloButton.IsEffectivelyEnabled);
+        var row = s.EnvironmentList.Items.Cast<EnvironmentRow>().First();
+        row.Name = "改到一半";
+        Ui.Click(s.HelloButton);
+        await Ui.Until(() => s.StatusText.Text?.Contains("已開啟") == true && s.HelloButton.IsEffectivelyEnabled);
+        Assert.Contains(s.EnvironmentList.Items.Cast<EnvironmentRow>(), r => r.Name == "改到一半");
     }
 
     [AvaloniaFact]

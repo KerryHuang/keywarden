@@ -77,6 +77,8 @@ public sealed partial class SettingsView : UserControl
         CheckUpdateButton.IsVisible = services.Updates.Available;
         if (!services.Updates.Available) UpdateText.Text = T("不是從安裝位置執行，不會檢查更新");
         AttachedToVisualTree += (_, _) => { services.Updates.ProgressChanged += ShowDownload; services.Updates.Changed += ShowDownload; ShowDownload(); };
+        AttachedToVisualTree += (_, _) => Vault.SettingsChanged += RefreshHello;
+        DetachedFromVisualTree += (_, _) => Vault.SettingsChanged -= RefreshHello;
         DetachedFromVisualTree += (_, _) => { services.Updates.ProgressChanged -= ShowDownload; services.Updates.Changed -= ShowDownload; };
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += RefreshFolders; RefreshFolders(); };
@@ -116,16 +118,20 @@ public sealed partial class SettingsView : UserControl
 
     internal void ShowBackups() => Dispatcher.UIThread.Post(() => BackupPanel.BringIntoView(), DispatcherPriority.Background);
 
-    async void Run(Func<Task<string?>> action)
+    void Run(Func<Task<string?>> action) => Run(action, Refresh);
+
+    async void Run(Func<Task<string?>> action, Action refresh)
     {
         try { if (await action() is { } message) StatusText.Text = message; }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
         catch (SecurityException) { StatusText.Text = T("沒有權限變更這項設定"); }
-        Refresh();
+        refresh();
     }
 
-    async void RefreshHello()
+    /// <summary>只更新 Hello 的部分，保留還沒儲存的環境設定。</summary>
+    internal async void RefreshHello()
     {
+        if (Vault.State != VaultState.Unlocked) return;
         var enabled = Vault.HelloEnabled;
         HelloButton.Content = enabled ? T("關閉 {0} 解鎖", UserKeys.Name) : T("用 {0} 解鎖", UserKeys.Name);
         HelloButton.IsEnabled = false;
@@ -139,6 +145,7 @@ public sealed partial class SettingsView : UserControl
             UserKeyStatus.None => T("這台電腦還沒有設定 {0}。請先到系統設定啟用，再回來開啟。", UserKeys.Name),
             _ => T("現在不能使用 {0}，請稍後再試。遠端連線時不能設定。", UserKeys.Name),
         };
+        if (enabled && Vault.Settings.RememberComputer) HelloText.Text += T(" 0.4.0 留下的舊金鑰還沒刪掉，請按「不再記住這台電腦」。");
     }
 
     void OnHello(object? sender, RoutedEventArgs e) => Run(async () =>
@@ -152,13 +159,13 @@ public sealed partial class SettingsView : UserControl
             return T("已關閉 {0} 解鎖", UserKeys.Name);
         }
         finally { _settingHello = false; }
-    });
+    }, RefreshHello);
 
     void OnForget(object? sender, RoutedEventArgs e) => Run(async () =>
     {
-        await Vault.DisableHelloAsync();
+        await Vault.ForgetLegacyAsync();
         return T("已刪除系統中的金鑰");
-    });
+    }, RefreshHello);
 
     /// <summary>設定 Hello 的結果；已上鎖時為 null，畫面不再使用。</summary>
     internal static string? DescribeSetup(HelloResult result) => result switch
@@ -271,7 +278,7 @@ public sealed partial class SettingsView : UserControl
         if (updates.Progress is { } p)
             UpdateText.Text = T("正在下載新版… {0}", p.Total is { } total ? $"{Math.Min(100, p.Received * 100 / total)}%" : $"{p.Received >> 20} MB");
         else if (_downloading)
-            UpdateText.Text = updates.Ready is { } ready ? T("新版 {0} 已備妥", ready.Version.ToString(3)) : T("下載沒有完成，稍後會自動再試");
+            UpdateText.Text = !updates.LastCheckFailed && updates.Ready is { } ready ? T("新版 {0} 已備妥", ready.Version.ToString(3)) : T("下載沒有完成，稍後會自動再試");
         _downloading = updates.Progress is not null;
     }
 
