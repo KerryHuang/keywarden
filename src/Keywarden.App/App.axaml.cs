@@ -52,6 +52,9 @@ public sealed partial class App : Application
             window.Activate();
         }
 
+        // 使用者自己打開才直接驗證；程式的要求另外決定要不要跳
+        void OpenByUser() { Open(); window.PromptUnlock(); }
+
         // 解鎖狀態與視窗都屬於 UI 執行緒，所以要求在那裡處理；讀檔、金鑰推導與程式輸出各自在背景
         var server = new PipeServer(Wire.PipeName(paths.Directory), (message, send, cancel) => Dispatcher.UIThread.InvokeAsync(() => broker.HandleAsync(message, send, cancel)));
         server.Start();
@@ -69,14 +72,14 @@ public sealed partial class App : Application
             desktop.Shutdown();
         }
 
-        if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(Open);
+        if (Instance is not null) Instance.Activated += () => Dispatcher.UIThread.Post(OpenByUser);
         // macOS：視窗關閉後再點 Dock 或 App，不會啟動第二份，而是通知執行中的這一份
-        if (this.TryGetFeature<IActivatableLifetime>() is { } activatable) activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) Open(); };
+        if (this.TryGetFeature<IActivatableLifetime>() is { } activatable) activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) OpenByUser(); };
         updates.ExitRequested += Exit;
-        var tray = SetTray(Open, vault.Lock, Exit, () => { Open(); _ = updates.InstallAsync(); });
+        var tray = SetTray(OpenByUser, vault.Lock, Exit, () => { Open(); _ = updates.InstallAsync(); });
         updates.Changed += () => tray.Update(updates.Ready);
         vault.SettingsChanged += tray.Refresh; // 主視窗先訂閱，這時語言已套用
-        if (desktop.Args?.Contains("--hidden") != true) Open();
+        if (desktop.Args?.Contains("--hidden") != true) OpenByUser();
         if (UpdateService.Describe(desktop.Args ?? [], current) is { } result) window.ShowNotice(result);
     }
 

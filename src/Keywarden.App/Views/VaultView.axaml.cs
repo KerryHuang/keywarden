@@ -234,6 +234,9 @@ public sealed partial class VaultView : UserControl
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowStatus(text); }
     }
 
+    /// <summary>設定頁以外的操作完成後的訊息。</summary>
+    internal void ShowMessage(string text) { ShowStatus(text); Settings.Refresh(); }
+
     /// <summary>新訊息會取代上一次刪除的「復原」。</summary>
     void ShowStatus(string text) => (StatusText.Text, UndoButton.IsVisible) = (text, false);
 

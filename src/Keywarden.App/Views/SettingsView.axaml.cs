@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Keywarden.Core;
+using Keywarden.Core.Keys;
 using Keywarden.Core.Update;
 using Keywarden.Core.Vault;
 
@@ -64,7 +65,7 @@ public sealed partial class SettingsView : UserControl
     readonly Action _changed;
     readonly ObservableCollection<EnvironmentRow> _environments = [];
     IReadOnlyList<BackupInfo> _backups = [];
-    bool _loading;
+    bool _loading, _settingHello;
 
     /// <param name="changed">環境有變更，通知清單重新整理。</param>
     public SettingsView(Services services, Action changed)
@@ -91,9 +92,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (Vault.Data is not { } data) return;
         _loading = true;
-        var remember = Vault.HelloEnabled;
-        RememberText.Text = remember ? T("已記住這台電腦：按一下就能解鎖，不必輸入主密碼。") : T("目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。");
-        RememberButton.Content = remember ? T("不再記住這台電腦") : T("記住這台電腦");
+        RefreshHello();
         ThemeInput.SelectedIndex = (int)Vault.Settings.Theme;
         LanguageInput.SelectedIndex = (int)Vault.Settings.Language;
         AutoLockInput.Value = Vault.Settings.AutoLockMinutes;
@@ -123,13 +122,50 @@ public sealed partial class SettingsView : UserControl
         Refresh();
     }
 
-    void OnRemember(object? sender, RoutedEventArgs e) => Run(async () =>
+    async void RefreshHello()
     {
-        var turnOn = !Vault.HelloEnabled;
-        if (turnOn && (!await ConfirmDialog.AskAsync(Owner, Vault, T("解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。") + "\n\n" + T("代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。"), T("記住這台電腦")) || Vault.Data is null)) return null;
-        if (turnOn) await Vault.EnableHelloAsync(); else await Vault.DisableHelloAsync();
-        return turnOn ? T("已記住這台電腦") : T("已刪除系統中的金鑰");
+        var enabled = Vault.HelloEnabled;
+        HelloButton.Content = enabled ? T("關閉 {0} 解鎖", UserKeys.Name) : T("用 {0} 解鎖", UserKeys.Name);
+        HelloButton.IsEnabled = false;
+        ForgetButton.IsVisible = Vault.Settings.RememberComputer;
+        var status = enabled ? UserKeyStatus.Available : await Vault.GetHelloStatusAsync();
+        if (enabled != Vault.HelloEnabled || _settingHello) return; // 查詢途中已改變，由後來的那次更新
+        HelloButton.IsEnabled = status == UserKeyStatus.Available;
+        HelloText.Text = enabled ? T("已開啟。解鎖時用 {0} 驗證，主密碼留作備用。", UserKeys.Name) : status switch
+        {
+            UserKeyStatus.Available => T("目前要輸入主密碼解鎖。開啟後改用 {0} 驗證；上鎖時程式與 AI 要用帳密，也會先請你驗證。", UserKeys.Name),
+            UserKeyStatus.None => T("這台電腦還沒有設定 {0}。請先到系統設定啟用，再回來開啟。", UserKeys.Name),
+            _ => T("現在不能使用 {0}，請稍後再試。遠端連線時不能設定。", UserKeys.Name),
+        };
+    }
+
+    void OnHello(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        _settingHello = true;
+        HelloButton.IsEnabled = false;
+        try
+        {
+            if (!Vault.HelloEnabled) return DescribeSetup(await Vault.EnableHelloAsync());
+            await Vault.DisableHelloAsync();
+            return T("已關閉 {0} 解鎖", UserKeys.Name);
+        }
+        finally { _settingHello = false; }
     });
+
+    void OnForget(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        await Vault.DisableHelloAsync();
+        return T("已刪除系統中的金鑰");
+    });
+
+    /// <summary>設定 Hello 的結果；已上鎖時為 null，畫面不再使用。</summary>
+    internal static string? DescribeSetup(HelloResult result) => result switch
+    {
+        HelloResult.Unlocked => T("已開啟 {0} 解鎖", UserKeys.Name),
+        HelloResult.Superseded => null,
+        HelloResult.Canceled => T("沒有完成驗證，{0} 解鎖沒有開啟", UserKeys.Name),
+        _ => T("現在不能使用 {0}，解鎖沒有開啟", UserKeys.Name),
+    };
 
     void OnAutoLockChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {

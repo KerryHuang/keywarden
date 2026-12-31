@@ -41,7 +41,7 @@ static class UserError
     {
         text = e switch
         {
-            VaultRuleException or SealedFileException or ImportFormatException or KeyStoreException or ClipboardBusyException => e.Message,
+            VaultRuleException or SealedFileException or ImportFormatException or KeyStoreException or UserKeyException or ClipboardBusyException => e.Message,
             IOException or UnauthorizedAccessException => T("無法讀寫檔案：{0}", e.Message),
             _ => "",
         };

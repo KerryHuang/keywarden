@@ -14,7 +14,7 @@ public sealed class SettingsViewTests : IDisposable
     {
         var v = await _a.ShowUnlocked(_a.F.Entry());
         v.Tabs.SelectedIndex = 3;
-        await Ui.Until(() => v.Settings.RememberButton.IsEffectivelyVisible);
+        await Ui.Until(() => v.Settings.HelloButton.IsEffectivelyVisible);
         return v.Settings;
     }
 

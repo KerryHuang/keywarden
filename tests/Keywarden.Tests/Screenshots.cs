@@ -94,5 +94,13 @@ public sealed class Screenshots : IDisposable
         await _a.Updates.CheckAsync();
         await Ui.Until(() => v.BackupFailure.IsVisible && _a.Services.Backups.Status.Any(s => s.LastSuccess is not null));
         Shot(_a.Window, $"{theme}-settings");
+        await _a.Vault.EnableHelloAsync();
+        _a.Window.Height = 760;
+        _a.Vault.Lock();
+        Shot(_a.Window, $"{theme}-hello");
+        _a.F.UserKey.Fail = Keywarden.Core.Keys.UserKeyError.Canceled;
+        _a.Window.PromptUnlock();
+        await Ui.Until(() => _a.View<UnlockView>().ErrorText.IsVisible);
+        Shot(_a.Window, $"{theme}-hello-canceled");
     }
 }

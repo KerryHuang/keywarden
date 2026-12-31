@@ -133,11 +133,22 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         {
             _verifying = verification = new();
             verification.Task = VerifyAsync(verification);
+            _ = NotifyAsync(verification.Task);
         }
         if (byUser) verification.ByUser = true; else verification.Requests++;
         try { return await verification.Task.WaitAsync(cancel); }
         catch (OperationCanceledException) { return HelloResult.Superseded; }
         finally { if (!byUser && --verification.Requests == 0 && !verification.ByUser) verification.Cancel.Cancel(); }
+    }
+
+    /// <summary>一次解鎖驗證結束；不論由誰發起，畫面都要說明結果。</summary>
+    public event Action<HelloResult>? HelloEnded;
+
+    async Task NotifyAsync(Task<HelloResult> verification)
+    {
+        // 例外由等待的人處理
+        await verification.ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        if (verification.IsCompletedSuccessfully) HelloEnded?.Invoke(await verification);
     }
 
     async Task<HelloResult> VerifyAsync(Verification verification)

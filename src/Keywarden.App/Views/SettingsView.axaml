@@ -13,8 +13,9 @@
     </StackPanel>
     <StackPanel Spacing="8">
       <TextBlock Classes="section" Text="{l:T '解鎖與上鎖'}" />
-      <TextBlock x:Name="RememberText" Classes="hint" />
-      <Button x:Name="RememberButton" Click="OnRemember" />
+      <TextBlock x:Name="HelloText" Classes="hint" />
+      <Button x:Name="HelloButton" IsEnabled="False" Click="OnHello" />
+      <Button x:Name="ForgetButton" Content="{l:T '不再記住這台電腦'}" IsVisible="False" Click="OnForget" />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock Text="{l:T '閒置幾分鐘後上鎖'}" VerticalAlignment="Center" />
         <NumericUpDown x:Name="AutoLockInput" Minimum="1" Maximum="240" Increment="5" FormatString="0" Width="130" ValueChanged="OnAutoLockChanged" />
