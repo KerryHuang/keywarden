@@ -137,6 +137,22 @@ public sealed class HelloViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task 要求中斷使驗證作廢時說明()
+    {
+        await ShowLocked();
+        var close = Key.Hold(false);
+        var approver = new Keywarden.App.Broker.UiApprover(Vault, _a.Window.ShowNotice, _a.F.Time, () => false);
+        using var gone = new CancellationTokenSource();
+        var request = approver.RequestUnlockAsync(null, gone.Token);
+        await Ui.Until(() => Key.Prompts == 1);
+        await Task.Run(gone.Cancel, TestContext.Current.CancellationToken);
+        await Ui.Until(() => _a.View<UnlockView>().ErrorText.Text?.Contains("請先關閉") == true);
+        close();
+        await Ui.Until(() => string.IsNullOrEmpty(_a.View<UnlockView>().ErrorText.Text));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+    }
+
+    [AvaloniaFact]
     public async Task 已改用主密碼時打開主視窗不再跳驗證()
     {
         var v = await ShowLocked();
