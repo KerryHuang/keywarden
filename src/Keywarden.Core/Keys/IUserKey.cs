@@ -49,7 +49,9 @@ public static class UserKeys
 
     /// <param name="name">硬體金鑰的名稱，不同的資料目錄各用各的。</param>
     public static IUserKey ForCurrentPlatform(string name) =>
-        OperatingSystem.IsWindows() ? new WindowsHelloKey(name) : new NoUserKey();
+        OperatingSystem.IsWindows() ? new WindowsHelloKey(name)
+        : OperatingSystem.IsMacOS() ? new MacTouchKey()
+        : throw new PlatformNotSupportedException(T("只支援 Windows 與 macOS"));
 
     /// <summary>把硬體算出的值轉成 32 bytes 的秘密，並清除原值。</summary>
     internal static byte[] ToSecret(byte[] value)
@@ -57,14 +59,4 @@ public static class UserKeys
         try { return HKDF.DeriveKey(HashAlgorithmName.SHA256, value, 32, info: "keywarden-hello-1"u8.ToArray()); }
         finally { CryptographicOperations.ZeroMemory(value); }
     }
-}
-
-/// <summary>這個平台或這次執行沒有可用的硬體金鑰。</summary>
-sealed class NoUserKey : IUserKey
-{
-    public string Platform => "none";
-    public UserKeyStatus Status() => UserKeyStatus.None;
-    public UserKeySecret Create(string reason, CancellationToken cancel) => throw new UserKeyException(UserKeyError.Unavailable);
-    public byte[] Derive(byte[] state, string reason, CancellationToken cancel) => throw new UserKeyException(UserKeyError.Unavailable);
-    public void Delete() { }
 }
