@@ -18,9 +18,9 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
     const int RetrievePublicKey = 7, RequestSign = 9; // IKeyCredential
     const int ResultValue = 6, ResultStatus = 7; // IKeyCredentialRetrievalResult、IKeyCredentialOperationResult
     const int CreateFromByteArray = 9, CopyToByteArray = 10; // ICryptographicBufferStatics
-    const int GetResults = 8, AsyncStatus = 7, AsyncCancel = 9; // IAsyncOperation、IAsyncInfo
+    const int GetResults = 8, AsyncStatus = 7; // IAsyncOperation、IAsyncInfo
     const int Success = 0, NotFound = 2, UserCanceled = 3, UserPrefersPassword = 4; // KeyCredentialStatus
-    const int StateSize = 32, RemoteSession = 0x1000, Poll = 30;
+    const int StateSize = 32, RemoteSession = 0x1000;
 
     // 系統呼叫需要 MTA；整個程式留著一份，不必管目前在哪個執行緒
     static readonly nint Mta = CoIncrementMTAUsage(out var cookie) >= 0 ? cookie : 0;
@@ -164,42 +164,27 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
         return operation.Get(GetResults);
     }
 
-    /// <param name="prompts">會跳出驗證視窗。取消後系統不會關掉它，也不讓別的程式關，所以等使用者關閉才返回，免得又開一個。</param>
+    /// <summary>等到操作結束。取消時不通知系統：驗證視窗仍會留著，操作卻提早結束，就不知道視窗何時關閉；使用者之後通過也不算。</summary>
+    /// <param name="prompts">會跳出驗證視窗。</param>
     static void Wait(Com operation, CancellationToken cancel, bool prompts)
     {
         const int started = 0, completed = 1, canceled = 2;
         using var info = operation.As(AsyncInfoId);
-        var others = Dialog(); // 別的程式正在驗證
-        nint window = 0;
-        var asked = false;
         while (true)
         {
             int status;
             Check(((delegate* unmanaged<void*, int*, int>)info[AsyncStatus])(info.Pointer, &status));
-            if (status != started && cancel.IsCancellationRequested) break;
+            if (status != started && cancel.IsCancellationRequested) throw new UserKeyException(UserKeyError.Canceled);
             if (status == completed) return;
             if (status == canceled) throw new UserKeyException(UserKeyError.Canceled);
             if (status != started) throw new UserKeyException(UserKeyError.Unavailable);
-            if (prompts && window == 0 && Dialog() is not 0 and var found && found != others)
+            if (prompts && Dialog() is not 0 and var window)
             {
-                window = found;
                 SetForegroundWindow(window); // 有時開在其他視窗後面
+                prompts = false;
             }
-            if (asked) Thread.Sleep(Poll);
-            else if (cancel.WaitHandle.WaitOne(Poll))
-            {
-                _ = ((delegate* unmanaged<void*, int>)info[AsyncCancel])(info.Pointer);
-                asked = true;
-            }
+            Thread.Sleep(30);
         }
-        // 剛開始就取消的話，視窗可能晚一點才出現
-        for (var i = 0; prompts && window == 0 && i < 30; i++)
-        {
-            Thread.Sleep(Poll);
-            if (Dialog() is not 0 and var late && late != others) window = late;
-        }
-        while (window != 0 && IsWindowVisible(window) != 0) Thread.Sleep(Poll);
-        throw new UserKeyException(UserKeyError.Canceled);
     }
 
     static nint Dialog() => FindWindowW("Credential Dialog Xaml Host", null);
@@ -257,5 +242,4 @@ sealed unsafe partial class WindowsHelloKey(string name) : IUserKey
     [LibraryImport("user32")] private static partial int GetSystemMetrics(int index);
     [LibraryImport("user32", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowW(string type, string? title);
     [LibraryImport("user32")] private static partial int SetForegroundWindow(nint window);
-    [LibraryImport("user32")] private static partial int IsWindowVisible(nint window);
 }

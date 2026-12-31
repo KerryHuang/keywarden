@@ -316,6 +316,31 @@ public sealed class HelloControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task 兩次設定重疊時上鎖就都作廢()
+    {
+        _f.CreateFile();
+        await V.UnlockAsync(Password);
+        var pass = _f.UserKey.Hold(false);
+        var (first, second) = (V.EnableHelloAsync(), V.EnableHelloAsync());
+        await Prompted();
+        V.Lock();
+        pass();
+        Assert.Equal((HelloResult.Superseded, HelloResult.Superseded), (await Soon(first), await Soon(second)));
+        Assert.Equal((false, 1), (V.HelloEnabled, _f.UserKey.Prompts));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task 設定檔遺失時開啟Hello仍清掉舊金鑰(bool fail)
+    {
+        _f.CreateLegacy();
+        V.UpdateSettings(V.Settings with { RememberComputer = false });
+        await V.UnlockAsync(Password);
+        _f.Keys.FailDelete = fail;
+        Assert.Equal(HelloResult.Unlocked, await V.EnableHelloAsync());
+        Assert.Equal((fail, fail), (_f.Keys.Key is not null, V.Settings.RememberComputer)); // 刪不掉就留下可重試的記錄
+    }
+
+    [Fact]
     public async Task 排隊等前一次驗證結束時再上鎖就作廢()
     {
         await _f.LockedWithHello();

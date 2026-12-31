@@ -66,6 +66,7 @@ public sealed partial class SettingsView : UserControl
     readonly ObservableCollection<EnvironmentRow> _environments = [];
     IReadOnlyList<BackupInfo> _backups = [];
     bool _loading, _settingHello, _downloading;
+    int _helloQuery; // 先問的可能後回來，只採用最後一次
 
     /// <param name="changed">環境有變更，通知清單重新整理。</param>
     public SettingsView(Services services, Action changed)
@@ -77,7 +78,7 @@ public sealed partial class SettingsView : UserControl
         CheckUpdateButton.IsVisible = services.Updates.Available;
         if (!services.Updates.Available) UpdateText.Text = T("不是從安裝位置執行，不會檢查更新");
         AttachedToVisualTree += (_, _) => { services.Updates.ProgressChanged += ShowDownload; services.Updates.Changed += ShowDownload; ShowDownload(); };
-        AttachedToVisualTree += (_, _) => Vault.SettingsChanged += RefreshHello;
+        AttachedToVisualTree += (_, _) => { Vault.SettingsChanged += RefreshHello; RefreshHello(); };
         DetachedFromVisualTree += (_, _) => Vault.SettingsChanged -= RefreshHello;
         DetachedFromVisualTree += (_, _) => { services.Updates.ProgressChanged -= ShowDownload; services.Updates.Changed -= ShowDownload; };
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
@@ -132,12 +133,13 @@ public sealed partial class SettingsView : UserControl
     internal async void RefreshHello()
     {
         if (Vault.State != VaultState.Unlocked) return;
+        var query = ++_helloQuery;
         var enabled = Vault.HelloEnabled;
         HelloButton.Content = enabled ? T("關閉 {0} 解鎖", UserKeys.Name) : T("用 {0} 解鎖", UserKeys.Name);
         HelloButton.IsEnabled = false;
         ForgetButton.IsVisible = Vault.Settings.RememberComputer;
         var status = enabled ? UserKeyStatus.Available : await Vault.GetHelloStatusAsync();
-        if (enabled != Vault.HelloEnabled || _settingHello) return; // 查詢途中已改變，由後來的那次更新
+        if (query != _helloQuery || enabled != Vault.HelloEnabled || _settingHello) return; // 查詢途中已改變，由後來的那次更新
         HelloButton.IsEnabled = status == UserKeyStatus.Available;
         HelloText.Text = enabled ? T("已開啟。解鎖時用 {0} 驗證，主密碼留作備用。", UserKeys.Name) : status switch
         {

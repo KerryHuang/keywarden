@@ -122,6 +122,21 @@ public sealed class HelloViewTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task 驗證作廢時不必再按就說明且關閉後清掉()
+    {
+        await ShowLocked();
+        var close = Key.Hold(false);
+        _a.Window.PromptUnlock();
+        await Ui.Until(() => Key.Prompts == 1);
+        Vault.Lock();
+        var v = _a.View<UnlockView>();
+        Assert.Contains("請先關閉", v.ErrorText.Text);
+        close();
+        await Ui.Until(() => v.SubmitButton.IsEnabled && string.IsNullOrEmpty(v.ErrorText.Text));
+        Assert.Equal((1, VaultState.Locked), (Key.Prompts, Vault.State));
+    }
+
+    [AvaloniaFact]
     public async Task 已改用主密碼時打開主視窗不再跳驗證()
     {
         var v = await ShowLocked();

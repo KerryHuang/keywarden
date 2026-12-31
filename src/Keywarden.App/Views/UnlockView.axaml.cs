@@ -27,8 +27,8 @@ public sealed partial class UnlockView : UserControl
         SetMode(vault.State == VaultState.Missing ? (_backups.Count > 0 ? Mode.MissingWithBackup : Mode.Create)
             : vault.HelloEnabled ? Mode.Hello : Mode.Password);
         if (vault.State == VaultState.Locked) ChooseMode();
-        AttachedToVisualTree += (_, _) => { vault.LockRequested += ClearInputs; vault.HelloEnded += OnHelloEnded; PasswordInput.Focus(); };
-        DetachedFromVisualTree += (_, _) => { vault.LockRequested -= ClearInputs; vault.HelloEnded -= OnHelloEnded; ClearInputs(); };
+        AttachedToVisualTree += (_, _) => { vault.LockRequested += ClearInputs; vault.HelloEnded += OnHelloEnded; vault.HelloWithdrawn += ShowClosing; PasswordInput.Focus(); };
+        DetachedFromVisualTree += (_, _) => { vault.LockRequested -= ClearInputs; vault.HelloEnded -= OnHelloEnded; vault.HelloWithdrawn -= ShowClosing; ClearInputs(); };
     }
 
     /// <summary>要問系統有沒有 Hello 才知道的模式；等待期間使用者已開始輸入或改選就不切換。</summary>
@@ -50,11 +50,17 @@ public sealed partial class UnlockView : UserControl
 
     async void Verify()
     {
-        ShowError(_vault.ClosingPrompt ? T("先前的 {0} 視窗還開著，請先關閉它。", UserKeys.Name) : null);
+        ShowError(null);
+        if (_vault.ClosingPrompt) ShowClosing();
         SubmitButton.IsEnabled = false;
         try { await _vault.UnlockWithHelloAsync(true); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowError(text); }
         finally { SubmitButton.IsEnabled = true; }
+    }
+
+    void ShowClosing()
+    {
+        if (_mode is Mode.Hello or Mode.Upgrade) ShowError(T("先前的 {0} 視窗還開著，請先關閉它。", UserKeys.Name));
     }
 
     void OnHelloEnded(HelloResult result)

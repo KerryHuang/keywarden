@@ -107,8 +107,7 @@ public sealed class HelloRequestTests : IDisposable
     async Task PassAndEnd(Action pass)
     {
         pass();
-        await V.UnlockWithHelloAsync(false, new CancellationToken(true));
-        for (var i = 0; i < 10; i++) await Task.Delay(20, Ct);
+        await Until(() => !V.ClosingPrompt);
     }
 
     [Fact]

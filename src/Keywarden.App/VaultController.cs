@@ -86,7 +86,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
 
     public async Task UnlockAsync(string password)
     {
-        _verifying?.Cancel.Cancel();
+        Withdraw(_verifying);
         await OpenAsync(() => store.Unlock(password));
         if (_session is not { } session) return;
         // 已證明記得主密碼，不需要再留著免驗證的舊金鑰
@@ -144,7 +144,17 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
         if (byUser) verification.ByUser = true; else verification.Requests++;
         try { return await verification.Task.WaitAsync(cancel); }
         catch (OperationCanceledException) { return HelloResult.Superseded; }
-        finally { if (!byUser && --verification.Requests == 0 && !verification.ByUser) verification.Cancel.Cancel(); }
+        finally { if (!byUser && --verification.Requests == 0 && !verification.ByUser) Withdraw(verification); }
+    }
+
+    /// <summary>驗證已作廢但視窗可能還開著，畫面要請使用者關閉。</summary>
+    public event Action? HelloWithdrawn;
+
+    void Withdraw(Verification? verification)
+    {
+        if (verification is null || verification != _verifying || ClosingPrompt) return;
+        verification.Cancel.Cancel();
+        HelloWithdrawn?.Invoke();
     }
 
     /// <summary>一次解鎖驗證結束；不論由誰發起，畫面都要說明結果。</summary>
@@ -243,17 +253,17 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
     public async Task<HelloResult> EnableHelloAsync()
     {
         var session = Session;
-        var setup = _setup = new();
         await _helloGate.WaitAsync();
+        var setup = _setup = new();
         byte[] key = [];
         try
         {
-            if (setup.IsCancellationRequested || _session != session) return HelloResult.Superseded;
+            if (_session != session) return HelloResult.Superseded;
             lock (_gate) key = session.CopyDataKey();
             Touch();
             await Task.Run(() => hello.Enable(key, SetupReason, setup.Token));
             _helloLost = false;
-            await TryDropLegacyAsync();
+            await TryDropLegacyAsync(true); // 設定檔遺失過的話，舊金鑰可能還在
             return HelloResult.Unlocked;
         }
         catch (UserKeyException e) { return setup.IsCancellationRequested ? HelloResult.Superseded : Describe(e); }
@@ -283,16 +293,18 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
     public Task ForgetLegacyAsync() => DropLegacyAsync();
 
     /// <summary>先刪金鑰再改設定；刪不掉時設定還在，下次解鎖會再刪。</summary>
-    async Task DropLegacyAsync()
+    /// <param name="always">設定沒有記錄也刪。</param>
+    async Task DropLegacyAsync(bool always = false)
     {
-        if (!Settings.RememberComputer) return;
-        await Task.Run(keys.Delete);
-        UpdateSettings(Settings with { RememberComputer = false });
+        if (!Settings.RememberComputer && !always) return;
+        try { await Task.Run(keys.Delete); }
+        catch (KeyStoreException) when (!Settings.RememberComputer) { UpdateSettings(Settings with { RememberComputer = true }); throw; }
+        if (Settings.RememberComputer) UpdateSettings(Settings with { RememberComputer = false });
     }
 
-    async Task TryDropLegacyAsync()
+    async Task TryDropLegacyAsync(bool always = false)
     {
-        try { await DropLegacyAsync(); } catch (Exception e) when (e is KeyStoreException or IOException or UnauthorizedAccessException) { }
+        try { await DropLegacyAsync(always); } catch (Exception e) when (e is KeyStoreException or IOException or UnauthorizedAccessException) { }
     }
 
     /// <returns>需要告訴使用者的提示；null 表示全部完成。</returns>
@@ -452,7 +464,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnloc
 
     void CancelHello()
     {
-        _verifying?.Cancel.Cancel();
+        Withdraw(_verifying);
         _setup?.Cancel();
     }
 

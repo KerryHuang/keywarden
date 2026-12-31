@@ -21,7 +21,9 @@ public sealed class UserKeyTests : IDisposable
     public void 金鑰不存在時回報失效()
     {
         var error = Assert.Throws<UserKeyException>(() => _key.Derive(new byte[32], "測試", Ct)).Error;
-        Assert.Equal(_key.Status() == UserKeyStatus.Available ? UserKeyError.Lost : UserKeyError.Unavailable, error);
+        // 沒設定 Hello 的 Windows 也會查得出金鑰不存在
+        if (_key.Status() == UserKeyStatus.Available) Assert.Equal(UserKeyError.Lost, error);
+        else Assert.True(error is UserKeyError.Lost or UserKeyError.Unavailable, $"{error}");
     }
 
     /// <summary>格式正確、但不是這台電腦的金鑰。</summary>
