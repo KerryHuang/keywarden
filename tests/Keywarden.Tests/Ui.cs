@@ -86,8 +86,8 @@ sealed class FakeFilePicker : IFilePicker
 sealed class MemoryClipboard : IClipboardAccess
 {
     public string? Text;
-    public bool Secret;
-    public Task SetAsync(string text, bool secret) { (Text, Secret) = (text, secret); return Task.CompletedTask; }
+    public bool Secret, Busy;
+    public Task SetAsync(string text, bool secret) { if (Busy) throw new InvalidOperationException(); (Text, Secret) = (text, secret); return Task.CompletedTask; }
     public Task<string?> GetTextAsync() => Task.FromResult(Text);
     public Task ClearAsync() { Text = null; return Task.CompletedTask; }
 }

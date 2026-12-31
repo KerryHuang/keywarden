@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Keywarden.App;
 using Keywarden.App.Views;
@@ -57,6 +58,8 @@ public sealed class Screenshots : IDisposable
         Ui.Click(Ui.Dialog<EntryEditor>(_a.Window).GenerateButton);
         Shot(Ui.Dialog<EntryEditor>(_a.Window), $"{theme}-add");
         Ui.Dialog<EntryEditor>(_a.Window).Close();
+        Ui.Click(v.EntryList.GetVisualDescendants().OfType<Avalonia.Controls.Button>().First(b => b.Name == "CopyPassword"));
+        Shot(_a.Window, $"{theme}-copied");
         Ui.Click(v.ExportButton);
         Ui.Dialog<ExportDialog>(_a.Window).CsvOption.IsChecked = true;
         Shot(Ui.Dialog<ExportDialog>(_a.Window), $"{theme}-export");

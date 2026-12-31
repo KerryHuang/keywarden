@@ -198,13 +198,14 @@ public sealed partial class VaultView : UserControl
 
     static CredentialEntry Entry(object? sender) => ((EntryRow)((Control)sender!).DataContext!).Entry;
 
-    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Host), T("已複製主機"));
-    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Account), T("已複製帳號"));
-    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopySecretAsync(Entry(sender).Password), T("已複製密碼，30 秒後清空剪貼簿"));
+    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopyPlainAsync(Entry(sender).Host), T("已複製主機"));
+    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopyPlainAsync(Entry(sender).Account), T("已複製帳號"));
+    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopySecretAsync(Entry(sender).Password), T("已複製密碼，30 秒後清空剪貼簿"));
 
-    async void Copy(Task copy, string done)
+    async void Copy(object? sender, Task copy, string done)
     {
-        try { await copy; ShowStatus(done); }
+        Feedback.Clear();
+        try { await copy; ShowStatus(done); Feedback.Show((Control)sender!, done); }
         catch (ClipboardBusyException ex) { ShowStatus(ex.Message); }
     }
 

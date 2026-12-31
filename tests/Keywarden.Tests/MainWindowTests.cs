@@ -150,6 +150,89 @@ public sealed class MainWindowTests : IDisposable
         Assert.Null(_a.Clipboard.Text);
     }
 
+    static Button Copy(VaultView v, string name, int row = 0) => v.EntryList.GetVisualDescendants().OfType<Button>().Where(b => b.Name == name).ElementAt(row);
+    static bool Done(Button b) => b.Classes.Contains("done") && ToolTip.GetIsOpen(b);
+
+    [AvaloniaFact]
+    public async Task 複製後按鈕顯示已複製並在幾秒後恢復()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var b = Copy(v, "CopyPassword");
+        var (icon, tip) = (((Avalonia.Controls.Shapes.Path)b.Content!).Data, ToolTip.GetTip(b));
+        Ui.Click(b);
+        Assert.True(Done(b));
+        Assert.Contains("已複製密碼", (string)ToolTip.GetTip(b)!);
+        Assert.NotSame(icon, ((Avalonia.Controls.Shapes.Path)b.Content!).Data);
+        await Ui.Until(() => !b.Classes.Contains("done"));
+        Assert.Equal((icon, tip, false), (((Avalonia.Controls.Shapes.Path)b.Content!).Data, ToolTip.GetTip(b), ToolTip.GetIsOpen(b)));
+    }
+
+    [AvaloniaFact]
+    public async Task 只有最後按的一顆顯示已複製()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry("A"), _a.F.Entry("B"));
+        var (first, second) = (Copy(v, "CopyHost"), Copy(v, "CopyHost", 1));
+        Ui.Click(first);
+        Ui.Click(second);
+        Assert.Equal((false, true), (first.Classes.Contains("done"), Done(second)));
+        Assert.Equal("複製主機", ToolTip.GetTip(first));
+        Ui.Click(second); // 連按不會把「已複製」當成原本的提示
+        await Ui.Until(() => !second.Classes.Contains("done"));
+        Assert.Equal("複製主機", ToolTip.GetTip(second));
+    }
+
+    [AvaloniaFact]
+    public async Task 複製失敗時不顯示已複製()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var b = Copy(v, "CopyAccount");
+        Ui.Click(b);
+        Assert.True(Done(b));
+        _a.Clipboard.Busy = true;
+        Ui.Click(b);
+        for (var i = 0; i < 3; i++) _a.F.Time.Advance(TimeSpan.FromMilliseconds(100));
+        await Ui.Until(() => { _a.F.Time.Advance(TimeSpan.FromMilliseconds(100)); return v.StatusText.Text?.Contains("剪貼簿正被") == true; });
+        Assert.DoesNotContain("done", b.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task 列換成別筆時不留下已複製()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        var b = Copy(v, "CopyHost");
+        Ui.Click(b);
+        b.DataContext = new EntryRow(_a.F.Entry("B"), "", "");
+        Assert.DoesNotContain("done", b.Classes);
+    }
+
+    [AvaloniaFact]
+    public async Task 重新產生密碼時按鈕有回應()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        Ui.Click(v.AddButton);
+        var e = Ui.Dialog<EntryEditor>(_a.Window);
+        Dispatcher.UIThread.RunJobs();
+        Ui.Click(e.GenerateButton);
+        Assert.Contains("已產生", ToolTip.GetTip(e.GenerateButton) as string);
+        Assert.True(ToolTip.GetIsOpen(e.GenerateButton));
+    }
+
+    [AvaloniaFact]
+    public async Task 設定頁捲到下方時仍看得到結果()
+    {
+        var v = await _a.ShowUnlocked(_a.F.Entry());
+        v.Tabs.SelectedIndex = 3;
+        await Ui.Until(() => v.Settings.CheckUpdateButton.IsEffectivelyVisible);
+        v.Settings.CheckUpdateButton.BringIntoView();
+        (v.Settings.CurrentPasswordInput.Text, v.Settings.NewPasswordInput.Text, v.Settings.NewRepeatInput.Text) = ("a", "b", "c");
+        v.Settings.ChangePasswordButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("兩次輸入的密碼不同", v.Settings.StatusText.Text);
+        var top = v.Settings.StatusText.TranslatePoint(default, _a.Window)!.Value.Y;
+        Assert.InRange(top, 0, _a.Window.ClientSize.Height - v.Settings.StatusText.Bounds.Height);
+        Assert.True(v.Settings.StatusText.IsEffectivelyVisible);
+    }
+
     [AvaloniaFact]
     public async Task 主機與帳號可一鍵複製()
     {

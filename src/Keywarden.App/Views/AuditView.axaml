@@ -2,7 +2,7 @@
              xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.AuditView">
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,0,0,8" Text="{l:T '程式與 AI 要求使用帳密的紀錄，保留 90 天。允許過的要求可以轉成事先授權，給排程使用。'}" />
-    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" />
+    <TextBlock x:Name="StatusText" Classes="status" DockPanel.Dock="Bottom" Margin="0,8,0,0" />
     <Panel>
       <ListBox x:Name="List" Background="Transparent">
         <ListBox.Styles>

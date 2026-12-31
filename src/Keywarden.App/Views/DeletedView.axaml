@@ -3,7 +3,7 @@
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Classes="section" Text="{l:T '最近刪除'}" />
     <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,4,0,12" Text="{l:T '刪除的帳密保留 30 天，過期後永久刪除。這段期間程式與 AI 都不能使用；要看密碼請先復原。'}" />
-    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="8,8,8,0" />
+    <TextBlock x:Name="StatusText" Classes="status" DockPanel.Dock="Bottom" Margin="8,8,8,0" />
     <Grid x:Name="Titles" DockPanel.Dock="Top" ColumnDefinitions="1.1*,84,2*,1.3*,64,Auto" Margin="8,0,8,6">
       <Grid.Styles><Style Selector="TextBlock"><Setter Property="FontSize" Value="12" /></Style></Grid.Styles>
       <TextBlock Classes="hint" Text="{l:T '名稱'}" />

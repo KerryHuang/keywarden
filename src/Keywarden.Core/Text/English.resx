@@ -113,7 +113,6 @@
   <data name="變數 {0}" xml:space="preserve"><value>Variables {0}</value></data>
   <data name="之後完全相同的要求不再詢問，直到你撤銷：" xml:space="preserve"><value>Identical requests won’t be asked about again until you revoke this:</value></data>
   <data name="比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。" xml:space="preserve"><value>Only the program path and arguments are compared, not file contents: a script is still allowed after it has been modified.</value></data>
-  <data name="上鎖時也要能執行的話，請同時開啟「記住這台電腦」。" xml:space="preserve"><value>To allow this while locked, also turn on “Remember this computer”.</value></data>
   <data name="已授權，可在「授權」頁撤銷" xml:space="preserve"><value>Authorized. You can revoke it on the Authorizations tab</value></data>
   <data name="全部撤銷" xml:space="preserve"><value>Revoke all</value></data>
   <data name="完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。" xml:space="preserve"><value>Identical requests aren’t asked about again. Create lasting authorizations from the Activity tab; timed ones end when keywarden quits.</value></data>
@@ -347,4 +346,6 @@
   <data name="設定 {0}" xml:space="preserve"><value>Set up {0}</value></data>
   <data name="正在下載新版… {0}" xml:space="preserve"><value>Downloading the new version… {0}</value></data>
   <data name="下載沒有完成，稍後會自動再試" xml:space="preserve"><value>The download didn’t finish. keywarden will try again later.</value></data>
+  <data name="已產生新密碼" xml:space="preserve"><value>New password generated</value></data>
+  <data name="已上鎖時會先請你解鎖，沒有人在場就不會執行。" xml:space="preserve"><value>When keywarden is locked, you’re asked to unlock it first. If no one is there, the program won’t run.</value></data>
 </root>

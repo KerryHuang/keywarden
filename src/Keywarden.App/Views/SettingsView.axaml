@@ -1,7 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:Keywarden.App"
              xmlns:views="using:Keywarden.App.Views" x:Class="Keywarden.App.Views.SettingsView">
+  <DockPanel>
+  <!-- 不跟著捲動，捲到哪裡都看得到結果 -->
+  <TextBlock x:Name="StatusText" Classes="status" DockPanel.Dock="Bottom" Margin="0,8,0,0" />
+  <ScrollViewer>
   <StackPanel Spacing="20" MaxWidth="680" HorizontalAlignment="Left" Margin="0,0,24,24">
-    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontWeight="SemiBold" />
     <StackPanel Spacing="8">
       <TextBlock Classes="section" Text="{l:T '外觀'}" />
       <ListBox x:Name="ThemeInput" Classes="segments" AutomationProperties.Name="{l:T '外觀'}" SelectionChanged="OnThemeChanged">
@@ -90,4 +93,6 @@
       <TextBlock x:Name="UpdateText" Classes="hint" />
     </StackPanel>
   </StackPanel>
+  </ScrollViewer>
+  </DockPanel>
 </UserControl>

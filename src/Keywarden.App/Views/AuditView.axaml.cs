@@ -68,7 +68,7 @@ public sealed partial class AuditView : UserControl
         var row = (AuditRow)((Control)sender!).DataContext!;
         var request = row.Request;
         var message = string.Join("\n", T("之後完全相同的要求不再詢問，直到你撤銷："), "", row.Credential, row.Command, row.Details, "",
-            T("比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。"), T("上鎖時也要能執行的話，請同時開啟「記住這台電腦」。"));
+            T("比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。"), T("已上鎖時會先請你解鎖，沒有人在場就不會執行。"));
         if (!await ConfirmDialog.AskAsync((Window)TopLevel.GetTopLevel(this)!, _services.Vault, message, T("事先授權")) || _services.Vault.Data is not { } data) return;
         try
         {

@@ -16,6 +16,7 @@
           <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="FieldLineBrush" Color="#8A8A93" />
           <SolidColorBrush x:Key="ErrorBrush" Color="#B3261E" />
+          <SolidColorBrush x:Key="DoneBrush" Color="#15803D" />
           <SolidColorBrush x:Key="NoticeBrush" Color="#FFF4CE" />
           <!-- 以下覆寫 FluentTheme 的顏色 -->
           <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#62626B" />
@@ -37,6 +38,7 @@
           <SolidColorBrush x:Key="PrimaryTextBrush" Color="#18181B" />
           <SolidColorBrush x:Key="FieldLineBrush" Color="#71717A" />
           <SolidColorBrush x:Key="ErrorBrush" Color="#FFB4AB" />
+          <SolidColorBrush x:Key="DoneBrush" Color="#4ADE80" />
           <SolidColorBrush x:Key="NoticeBrush" Color="#3A3212" />
           <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#A1A1AA" />
           <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#A1A1AA" />
@@ -54,6 +56,7 @@
       <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
       <!-- 16x16 的線條圖示 -->
       <StreamGeometry x:Key="IconCopy">M5.5,5.5 H13.5 V13.5 H5.5 Z M10.5,5.5 V2.5 H2.5 V10.5 H5.5</StreamGeometry>
+      <StreamGeometry x:Key="IconCheck">M2.5,8.5 L6.3,12.3 L13.5,4.5</StreamGeometry>
       <StreamGeometry x:Key="IconEye">M1.5,8 C3,5 5.3,3.5 8,3.5 C10.7,3.5 13,5 14.5,8 C13,11 10.7,12.5 8,12.5 C5.3,12.5 3,11 1.5,8 Z M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8 Z</StreamGeometry>
       <StreamGeometry x:Key="IconEdit">M3,13 L3.6,10.4 L11,3 L13,5 L5.6,12.4 Z</StreamGeometry>
       <StreamGeometry x:Key="IconDelete">M2.5,4.5 H13.5 M6,4.5 V2.5 H10 V4.5 M4,4.5 L4.6,13.5 H11.4 L12,4.5 M6.7,7 V11 M9.3,7 V11</StreamGeometry>
@@ -112,6 +115,14 @@
       <Setter Property="StrokeJoin" Value="Round" /><Setter Property="StrokeLineCap" Value="Round" />
     </Style>
     <Style Selector="Button.icon:pointerover > Path"><Setter Property="Stroke" Value="{DynamicResource TextBrush}" /></Style>
+    <Style Selector="Button.icon.done > Path"><Setter Property="Stroke" Value="{DynamicResource DoneBrush}" /><Setter Property="StrokeThickness" Value="2.2" /></Style>
+    <!-- 操作結果：有內容才出現，底色讓人注意到 -->
+    <Style Selector="TextBlock.status">
+      <Setter Property="IsVisible" Value="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Setter Property="Background" Value="{DynamicResource SelectedBrush}" /><Setter Property="Padding" Value="12,7" />
+      <Setter Property="TextWrapping" Value="Wrap" /><Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+    </Style>
     <Style Selector="Button.nav">
       <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="8,6" />
       <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
