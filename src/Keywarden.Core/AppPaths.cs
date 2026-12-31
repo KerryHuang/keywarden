@@ -12,6 +12,8 @@ public sealed record AppPaths(string Directory)
         new(Environment.GetEnvironmentVariable("KEYWARDEN_HOME") is { Length: > 0 } home ? Path.GetFullPath(home) : DefaultDirectory);
 
     public string Settings => Path.Combine(Directory, "settings.json");
+    /// <summary>由 Windows Hello 或 Touch ID 包住的資料金鑰。</summary>
+    public string Hello => Path.Combine(Directory, "hello.json");
     public string InstanceLock => Path.Combine(Directory, "instance.lock");
 
     /// <summary>系統金鑰中心的項目名稱；自訂目錄各用各的，不會覆寫真實金鑰。</summary>

@@ -331,4 +331,7 @@
   <data name="已永久刪除" xml:space="preserve"><value>Permanently deleted</value></data>
   <data name="已移到最近刪除" xml:space="preserve"><value>Moved to Recently deleted</value></data>
   <data name="產生高強度密碼" xml:space="preserve"><value>Generate strong password</value></data>
+  <data name="沒有完成 {0} 驗證" xml:space="preserve"><value>{0} verification wasn’t completed</value></data>
+  <data name="{0} 解鎖已失效，請輸入主密碼" xml:space="preserve"><value>{0} unlock is no longer valid. Enter your master password</value></data>
+  <data name="現在不能使用 {0}，請輸入主密碼" xml:space="preserve"><value>{0} isn’t available right now. Enter your master password</value></data>
 </root>
