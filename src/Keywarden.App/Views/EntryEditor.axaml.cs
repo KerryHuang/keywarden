@@ -60,7 +60,11 @@ public sealed partial class EntryEditor : DialogWindow
         _suggesting = false;
     }
 
-    void OnGenerate(object? sender, RoutedEventArgs e) => PasswordInput.Text = PasswordGenerator.Create();
+    void OnGenerate(object? sender, RoutedEventArgs e)
+    {
+        PasswordInput.Text = PasswordGenerator.Create();
+        Feedback.Show(GenerateButton, T("已產生新密碼")); // 遮住時每次都是一樣長的圓點
+    }
 
     void Mask() => PasswordInput.PasswordChar = '●';
 
@@ -68,7 +72,7 @@ public sealed partial class EntryEditor : DialogWindow
     async void OnCopyPassword(object? sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        try { await _services.Clipboard.CopySecretAsync(PasswordInput.SelectedText); }
+        try { await _services.Clipboard.CopySecretAsync(PasswordInput.SelectedText); Feedback.Show(PasswordInput, T("已複製密碼，30 秒後清空剪貼簿")); }
         catch (ClipboardBusyException ex) { (ErrorText.Text, ErrorText.IsVisible) = (ex.Message, true); }
     }
 

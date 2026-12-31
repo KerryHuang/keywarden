@@ -143,7 +143,7 @@ public static class SealedFile
         return output;
     }
 
-    static byte[] Decrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> cipher, ReadOnlySpan<byte> aad, string error)
+    internal static byte[] Decrypt(ReadOnlySpan<byte> key, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> cipher, ReadOnlySpan<byte> aad, string error)
     {
         var plain = new byte[cipher.Length - TagSize];
         using var aes = new AesGcm(key, TagSize);

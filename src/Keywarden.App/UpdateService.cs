@@ -33,6 +33,10 @@ public sealed class UpdateService : IDisposable
     public Version Current { get; }
     public bool Available => _installer is not null;
     public bool Checking => _check is not null;
+    /// <summary>下載進度；沒在下載時為 null。</summary>
+    public DownloadProgress? Progress { get; private set; }
+    /// <summary>上次檢查或下載沒有成功；先前備妥的版本可能還在。</summary>
+    public bool LastCheckFailed { get; private set; }
     /// <summary>已下載、等使用者安裝的新版。</summary>
     public Ready? Ready { get; private set; }
     /// <summary>正在安裝，程式即將結束。</summary>
@@ -44,6 +48,7 @@ public sealed class UpdateService : IDisposable
     public Func<string?>? Unsaved { get; set; }
 
     public event Action? Changed;
+    public event Action? ProgressChanged;
     /// <summary>安裝程式已啟動，正在等這個程式結束。</summary>
     public event Action? ExitRequested;
 
@@ -58,11 +63,17 @@ public sealed class UpdateService : IDisposable
     public async Task<UpdateCheck> CheckAsync()
     {
         // 雜湊與寫檔不能佔住 UI 執行緒
-        var check = _check ??= Task.Run(() => _updater.CheckAsync(_stop.Token));
+        if (_check is null)
+        {
+            var progress = new Progress<DownloadProgress>(OnProgress); // 回到目前的 UI 執行緒
+            _check = Task.Run(() => _updater.CheckAsync(_stop.Token, progress));
+        }
+        var check = _check;
         try
         {
             var result = await check;
             if (_check != check) return result; // 另一個等待的人已經處理
+            LastCheckFailed = result is CheckFailed;
             // 失敗時保留先前備妥的新版，安裝前還會再驗證
             if (result is not CheckFailed) (Ready, Problem) = (result as Ready, null);
             return result;
@@ -72,10 +83,17 @@ public sealed class UpdateService : IDisposable
         {
             if (_check == check)
             {
-                _check = null;
+                (_check, Progress) = (null, null);
                 if (!_stop.IsCancellationRequested) Changed?.Invoke();
             }
         }
+    }
+
+    void OnProgress(DownloadProgress progress)
+    {
+        if (_check is null || _stop.IsCancellationRequested) return; // 已結束
+        Progress = progress;
+        ProgressChanged?.Invoke();
     }
 
     /// <returns>不能安裝的原因；已開始安裝時為 null。</returns>

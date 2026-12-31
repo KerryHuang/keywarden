@@ -198,13 +198,21 @@ public sealed partial class VaultView : UserControl
 
     static CredentialEntry Entry(object? sender) => ((EntryRow)((Control)sender!).DataContext!).Entry;
 
-    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Host), T("已複製主機"));
-    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopyPlainAsync(Entry(sender).Account), T("已複製帳號"));
-    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(_services.Clipboard.CopySecretAsync(Entry(sender).Password), T("已複製密碼，30 秒後清空剪貼簿"));
+    void OnCopyHost(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopyPlainAsync(Entry(sender).Host), T("已複製主機"));
+    void OnCopyAccount(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopyPlainAsync(Entry(sender).Account), T("已複製帳號"));
+    void OnCopyPassword(object? sender, RoutedEventArgs e) => Copy(sender, _services.Clipboard.CopySecretAsync(Entry(sender).Password), T("已複製密碼，30 秒後清空剪貼簿"));
 
-    async void Copy(Task copy, string done)
+    async void Copy(object? sender, Task copy, string done)
     {
-        try { await copy; ShowStatus(done); }
+        Feedback.Clear();
+        var button = (Control)sender!;
+        var row = button.DataContext;
+        try
+        {
+            await copy;
+            ShowStatus(done);
+            if (button.DataContext == row) Feedback.Show(button, done); // 等剪貼簿時清單可能捲動過
+        }
         catch (ClipboardBusyException ex) { ShowStatus(ex.Message); }
     }
 
@@ -233,6 +241,9 @@ public sealed partial class VaultView : UserControl
         try { _services.Vault.Save(Data.Restore(_undo, _services.Time.GetUtcNow())); Changed(T("已復原")); }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { ShowStatus(text); }
     }
+
+    /// <summary>設定頁以外的操作完成後的訊息。</summary>
+    internal void ShowMessage(string text) { ShowStatus(text); Settings.RefreshHello(); }
 
     /// <summary>新訊息會取代上一次刪除的「復原」。</summary>
     void ShowStatus(string text) => (StatusText.Text, UndoButton.IsVisible) = (text, false);

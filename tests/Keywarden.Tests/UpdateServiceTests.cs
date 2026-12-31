@@ -140,6 +140,51 @@ public sealed class UpdateServiceTests : IDisposable
         await Ui.Until(() => v.Settings.UpdateText.Text?.Contains("無法連線到 GitHub") == true);
     }
 
+    [AvaloniaTheory, InlineData(false, "50%"), InlineData(true, "2 MB")]
+    public async Task 下載時設定頁顯示進度(bool noLength, string shown)
+    {
+        var half = new TaskCompletionSource();
+        (_a.Hub.Installer, _a.Hub.NoLength, _a.Hub.Half) = (new byte[4 << 20], noLength, half.Task);
+        var v = await _a.ShowUnlocked();
+        v.Tabs.SelectedIndex = 3;
+        await Ui.Until(() => v.Settings.CheckUpdateButton.IsEffectivelyVisible);
+        Ui.Click(v.Settings.CheckUpdateButton);
+        await Ui.Until(() => v.Settings.UpdateText.Text == $"正在下載新版… {shown}");
+        half.SetResult();
+        await Ui.Until(() => v.Settings.UpdateText.Text?.Contains("已備妥") == true);
+        Assert.Null(U.Progress);
+    }
+
+    [AvaloniaTheory, InlineData(true), InlineData(false)]
+    public async Task 背景下載途中打開設定頁看得到進度與結果(bool succeeds)
+    {
+        var half = new TaskCompletionSource();
+        (_a.Hub.Installer, _a.Hub.Half) = (new byte[1000], half.Task);
+        var v = await _a.ShowUnlocked();
+        _a.F.Time.Advance(TimeSpan.FromMinutes(1));
+        await Ui.Until(() => U.Progress?.Received == 500);
+        v.Tabs.SelectedIndex = 3;
+        await Ui.Until(() => v.Settings.UpdateText.Text == "正在下載新版… 50%");
+        if (succeeds) half.SetResult(); else half.SetException(new IOException("reset"));
+        await Ui.Until(() => v.Settings.UpdateText.Text?.Contains(succeeds ? "已備妥" : "下載沒有完成") == true);
+        Assert.Null(U.Progress);
+    }
+
+    [AvaloniaFact]
+    public async Task 已有備妥的版本時再下載失敗不會說成備妥()
+    {
+        var v = await OpenReady();
+        v.Tabs.SelectedIndex = 3;
+        await Ui.Until(() => v.Settings.CheckUpdateButton.IsEffectivelyVisible);
+        var half = new TaskCompletionSource();
+        (_a.Hub.Tag, _a.Hub.Name, _a.Hub.Half) = ("v0.4.0", "keywarden-0.4.0" + FakeGitHub.Suffix, half.Task);
+        var check = U.CheckAsync();
+        await Ui.Until(() => v.Settings.UpdateText.Text?.Contains("正在下載") == true);
+        half.SetException(new IOException("reset"));
+        await Ui.Until(() => check.IsCompleted);
+        Assert.Contains("下載沒有完成", v.Settings.UpdateText.Text);
+    }
+
     [AvaloniaFact]
     public async Task 背景檢查失敗不顯示且之後會再查()
     {

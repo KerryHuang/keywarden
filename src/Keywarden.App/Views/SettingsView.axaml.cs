@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Keywarden.Core;
+using Keywarden.Core.Keys;
 using Keywarden.Core.Update;
 using Keywarden.Core.Vault;
 
@@ -64,7 +65,8 @@ public sealed partial class SettingsView : UserControl
     readonly Action _changed;
     readonly ObservableCollection<EnvironmentRow> _environments = [];
     IReadOnlyList<BackupInfo> _backups = [];
-    bool _loading;
+    bool _loading, _settingHello, _downloading;
+    int _helloQuery; // 先問的可能後回來，只採用最後一次
 
     /// <param name="changed">環境有變更，通知清單重新整理。</param>
     public SettingsView(Services services, Action changed)
@@ -75,6 +77,10 @@ public sealed partial class SettingsView : UserControl
         VersionText.Text = $"keywarden {services.Updates.Current.ToString(3)}";
         CheckUpdateButton.IsVisible = services.Updates.Available;
         if (!services.Updates.Available) UpdateText.Text = T("不是從安裝位置執行，不會檢查更新");
+        AttachedToVisualTree += (_, _) => { services.Updates.ProgressChanged += ShowDownload; services.Updates.Changed += ShowDownload; ShowDownload(); };
+        AttachedToVisualTree += (_, _) => { Vault.SettingsChanged += RefreshHello; RefreshHello(); };
+        DetachedFromVisualTree += (_, _) => Vault.SettingsChanged -= RefreshHello;
+        DetachedFromVisualTree += (_, _) => { services.Updates.ProgressChanged -= ShowDownload; services.Updates.Changed -= ShowDownload; };
         // 備份排程活得比畫面久，離開畫面就要取消訂閱
         AttachedToVisualTree += (_, _) => { services.Backups.Changed += RefreshFolders; RefreshFolders(); };
         DetachedFromVisualTree += (_, _) => services.Backups.Changed -= RefreshFolders;
@@ -91,9 +97,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (Vault.Data is not { } data) return;
         _loading = true;
-        var remember = Vault.Settings.RememberComputer;
-        RememberText.Text = remember ? T("已記住這台電腦：按一下就能解鎖，不必輸入主密碼。") : T("目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。");
-        RememberButton.Content = remember ? T("不再記住這台電腦") : T("記住這台電腦");
+        RefreshHello();
         ThemeInput.SelectedIndex = (int)Vault.Settings.Theme;
         LanguageInput.SelectedIndex = (int)Vault.Settings.Language;
         AutoLockInput.Value = Vault.Settings.AutoLockMinutes;
@@ -115,21 +119,64 @@ public sealed partial class SettingsView : UserControl
 
     internal void ShowBackups() => Dispatcher.UIThread.Post(() => BackupPanel.BringIntoView(), DispatcherPriority.Background);
 
-    async void Run(Func<Task<string?>> action)
+    void Run(Func<Task<string?>> action) => Run(action, Refresh);
+
+    async void Run(Func<Task<string?>> action, Action refresh)
     {
         try { if (await action() is { } message) StatusText.Text = message; }
         catch (Exception ex) when (UserError.TryDescribe(ex, out var text)) { StatusText.Text = text; }
         catch (SecurityException) { StatusText.Text = T("沒有權限變更這項設定"); }
-        Refresh();
+        refresh();
     }
 
-    void OnRemember(object? sender, RoutedEventArgs e) => Run(async () =>
+    /// <summary>只更新 Hello 的部分，保留還沒儲存的環境設定。</summary>
+    internal async void RefreshHello()
     {
-        var turnOn = !Vault.Settings.RememberComputer;
-        if (turnOn && (!await ConfirmDialog.AskAsync(Owner, Vault, T("解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。") + "\n\n" + T("代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。"), T("記住這台電腦")) || Vault.Data is null)) return null;
-        await Vault.SetRememberAsync(turnOn);
-        return turnOn ? T("已記住這台電腦") : T("已刪除系統中的金鑰");
-    });
+        if (Vault.State != VaultState.Unlocked) return;
+        var query = ++_helloQuery;
+        var enabled = Vault.HelloEnabled;
+        HelloButton.Content = enabled ? T("關閉 {0} 解鎖", UserKeys.Name) : T("用 {0} 解鎖", UserKeys.Name);
+        HelloButton.IsEnabled = false;
+        ForgetButton.IsVisible = Vault.Settings.RememberComputer;
+        var status = enabled ? UserKeyStatus.Available : await Vault.GetHelloStatusAsync();
+        if (query != _helloQuery || enabled != Vault.HelloEnabled || _settingHello) return; // 查詢途中已改變，由後來的那次更新
+        HelloButton.IsEnabled = status == UserKeyStatus.Available;
+        HelloText.Text = enabled ? T("已開啟。解鎖時用 {0} 驗證，主密碼留作備用。", UserKeys.Name) : status switch
+        {
+            UserKeyStatus.Available => T("目前要輸入主密碼解鎖。開啟後改用 {0} 驗證；上鎖時程式與 AI 要用帳密，也會先請你驗證。", UserKeys.Name),
+            UserKeyStatus.None => T("這台電腦還沒有設定 {0}。請先到系統設定啟用，再回來開啟。", UserKeys.Name),
+            _ => T("現在不能使用 {0}，請稍後再試。遠端連線時不能設定。", UserKeys.Name),
+        };
+        if (enabled && Vault.Settings.RememberComputer) HelloText.Text += T(" 0.4.0 留下的舊金鑰還沒刪掉，請按「不再記住這台電腦」。");
+    }
+
+    void OnHello(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        _settingHello = true;
+        HelloButton.IsEnabled = false;
+        try
+        {
+            if (!Vault.HelloEnabled) return DescribeSetup(await Vault.EnableHelloAsync());
+            await Vault.DisableHelloAsync();
+            return T("已關閉 {0} 解鎖", UserKeys.Name);
+        }
+        finally { _settingHello = false; }
+    }, RefreshHello);
+
+    void OnForget(object? sender, RoutedEventArgs e) => Run(async () =>
+    {
+        await Vault.ForgetLegacyAsync();
+        return T("已刪除系統中的金鑰");
+    }, RefreshHello);
+
+    /// <summary>設定 Hello 的結果；已上鎖時為 null，畫面不再使用。</summary>
+    internal static string? DescribeSetup(HelloResult result) => result switch
+    {
+        HelloResult.Unlocked => T("已開啟 {0} 解鎖", UserKeys.Name),
+        HelloResult.Superseded => null,
+        HelloResult.Canceled => T("沒有完成驗證，{0} 解鎖沒有開啟", UserKeys.Name),
+        _ => T("現在不能使用 {0}，解鎖沒有開啟", UserKeys.Name),
+    };
 
     void OnAutoLockChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
@@ -226,10 +273,22 @@ public sealed partial class SettingsView : UserControl
         return null;
     });
 
+    /// <summary>背景下載時也顯示；看過進度的人要知道結果。</summary>
+    void ShowDownload()
+    {
+        var updates = _services.Updates;
+        if (updates.Progress is { } p)
+            UpdateText.Text = T("正在下載新版… {0}", p.Total is { } total ? $"{Math.Min(100, p.Received * 100 / total)}%" : $"{p.Received >> 20} MB");
+        else if (_downloading)
+            UpdateText.Text = !updates.LastCheckFailed && updates.Ready is { } ready ? T("新版 {0} 已備妥", ready.Version.ToString(3)) : T("下載沒有完成，稍後會自動再試");
+        _downloading = updates.Progress is not null;
+    }
+
     async void OnCheckUpdate(object? sender, RoutedEventArgs e)
     {
         CheckUpdateButton.IsEnabled = false;
         UpdateText.Text = T("正在檢查…");
+        ShowDownload(); // 背景已在下載
         try
         {
             UpdateText.Text = await Vault.WhileUnlocked(_services.Updates.CheckAsync()) switch

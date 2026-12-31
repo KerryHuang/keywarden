@@ -13,7 +13,9 @@ sealed class FakeGitHub : HttpMessageHandler
     public byte[] Installer = "installer"u8.ToArray();
     public string Tag = "v0.3.0", Name = "keywarden-0.3.0" + Suffix;
     public string? Digest, Url, Feed;
-    public bool Draft, Prerelease, Offline, NoAsset;
+    public bool Draft, Prerelease, Offline, NoAsset, NoLength;
+    /// <summary>送出一半後等它完成才繼續；失敗就中斷連線。</summary>
+    public Task? Half;
     public readonly List<HttpRequestMessage> Requests = [];
     public int DownloadCount => Requests.Count(r => r.RequestUri!.Host == "github.com");
 
@@ -21,11 +23,41 @@ sealed class FakeGitHub : HttpMessageHandler
     {
         lock (Requests) Requests.Add(request);
         if (Offline) throw new HttpRequestException("offline");
-        if (request.RequestUri!.Host != "api.github.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Installer) });
+        if (request.RequestUri!.Host != "api.github.com") 
+        {
+            var content = new StreamContent(new Body(Installer, Half ?? Task.CompletedTask));
+            if (!NoLength) content.Headers.ContentLength = Installer.Length;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
         object[] assets = NoAsset ? [] : [new { name = "keywarden-0.3.0-macos-arm64.dmg", browser_download_url = Downloads + "x.dmg", digest = "sha256:" + new string('0', 64) },
             new { name = Name, browser_download_url = Url ?? Downloads + Tag + "/" + Name, digest = Digest ?? "sha256:" + Convert.ToHexString(SHA256.HashData(Installer)) }];
         var json = Feed ?? JsonSerializer.Serialize(new { tag_name = Tag, draft = Draft, prerelease = Prerelease, assets });
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+    }
+
+    sealed class Body(byte[] data, Task half) : Stream
+    {
+        int _at;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default)
+        {
+            var middle = data.Length / 2;
+            if (_at == middle) await half.WaitAsync(cancel);
+            var n = Math.Min(buffer.Length, (_at < middle ? middle : data.Length) - _at);
+            data.AsMemory(_at, n).CopyTo(buffer);
+            _at += n;
+            return n;
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancel) => ReadAsync(buffer.AsMemory(offset, count), cancel).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
 
@@ -49,6 +81,50 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal(new Version(0, 3, 0), ready.Version);
         Assert.Equal(_hub.Installer, File.ReadAllBytes(ready.Path));
         Assert.Equal([_hub.Name], Files);
+    }
+
+    sealed class Log : IProgress<DownloadProgress>
+    {
+        public readonly List<DownloadProgress> Items = [];
+        public void Report(DownloadProgress value) => Items.Add(value);
+    }
+
+    [Fact]
+    public async Task 有大小時回報到百分之百且不過度頻繁()
+    {
+        _hub.Installer = new byte[20_000_000];
+        var log = new Log();
+        Assert.IsType<Ready>(await New().CheckAsync(Ct, log));
+        Assert.Equal(new(0, 20_000_000), log.Items[0]);
+        Assert.Equal(new(20_000_000, 20_000_000), log.Items[^1]);
+        Assert.InRange(log.Items.Count, 50, 101);
+        Assert.Equal(log.Items.Select(p => p.Received).Order(), log.Items.Select(p => p.Received));
+    }
+
+    [Fact]
+    public async Task 沒有大小時只回報已下載量()
+    {
+        (_hub.Installer, _hub.NoLength) = (new byte[3 << 20], true);
+        var log = new Log();
+        Assert.IsType<Ready>(await New().CheckAsync(Ct, log));
+        Assert.All(log.Items, p => Assert.Null(p.Total));
+        Assert.Equal((4, 3L << 20), (log.Items.Count, log.Items[^1].Received));
+    }
+
+    [Fact]
+    public async Task 已下載過時不回報進度()
+    {
+        await New().CheckAsync(Ct);
+        var log = new Log();
+        Assert.IsType<Ready>(await New().CheckAsync(Ct, log));
+        Assert.Empty(log.Items);
+    }
+
+    [Fact]
+    public async Task 下載中斷時說明連線問題()
+    {
+        _hub.Half = Task.FromException(new IOException("reset"));
+        Assert.Contains("無法連線到 GitHub", Assert.IsType<CheckFailed>(await New().CheckAsync(Ct)).Reason);
     }
 
     [Theory, InlineData(true, false), InlineData(false, true)]

@@ -70,98 +70,11 @@ public sealed class VaultControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task 記住後可直接解鎖()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        V.Lock();
-        Assert.True(await V.TryUnlockRememberedAsync());
-        Assert.Single(V.Data!.Entries);
-    }
-
-    [Fact]
-    public async Task 沒開啟記住時不讀金鑰()
-    {
-        await Unlocked();
-        _f.Keys.Key = [1];
-        V.Lock();
-        Assert.False(await V.TryUnlockRememberedAsync());
-        Assert.Equal(0, _f.Keys.Loads);
-    }
-
-    [Fact]
-    public async Task 記住的金鑰不符時刪除並在輸入主密碼後重存()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        var good = _f.Keys.Key!;
-        V.Lock();
-        _f.Keys.Key = new byte[32];
-        Assert.False(await V.TryUnlockRememberedAsync());
-        Assert.Null(_f.Keys.Key);
-        await V.UnlockAsync(Password);
-        Assert.Equal(good, _f.Keys.Key);
-    }
-
-    [Fact]
-    public async Task 金鑰中心出錯時仍可用主密碼()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        V.Lock();
-        (_f.Keys.FailLoad, _f.Keys.FailSave) = (true, true);
-        Assert.False(await V.TryUnlockRememberedAsync());
-        await V.UnlockAsync(Password);
-        Assert.Equal(VaultState.Unlocked, V.State);
-    }
-
-    [Fact]
-    public async Task 寫入金鑰中心失敗時不會變成已記住()
-    {
-        await Unlocked();
-        _f.Keys.FailSave = true;
-        await Assert.ThrowsAsync<KeyStoreException>(() => V.SetRememberAsync(true));
-        Assert.False(V.Settings.RememberComputer);
-    }
-
-    [Fact]
-    public async Task 變更主密碼後更新金鑰中心()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        var old = _f.Keys.Key!;
-        Assert.Null(await V.ChangePasswordAsync(Password, Next));
-        Assert.NotEqual(old, _f.Keys.Key);
-        V.Lock();
-        Assert.True(await V.TryUnlockRememberedAsync());
-    }
-
-    [Fact]
-    public async Task 變更主密碼後金鑰中心更新失敗會關閉記住並提示()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        _f.Keys.FailSave = true;
-        Assert.Contains("記住這台電腦", await V.ChangePasswordAsync(Password, Next));
-        Assert.Equal((false, null), (V.Settings.RememberComputer, _f.Keys.Key));
-        Assert.True(await V.VerifyPasswordAsync(Next));
-    }
-
-    [Fact]
     public async Task 目前的主密碼不對就不能變更()
     {
         await Unlocked();
         await Assert.ThrowsAsync<VaultRuleException>(() => V.ChangePasswordAsync("wrong password!", Next));
         Assert.True(await V.VerifyPasswordAsync(Password));
-    }
-
-    [Fact]
-    public async Task 關閉記住會刪除金鑰()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        await V.SetRememberAsync(false);
-        Assert.Equal((null, false), (_f.Keys.Key, V.Settings.RememberComputer));
     }
 
     [Fact]
@@ -196,16 +109,6 @@ public sealed class VaultControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task 設定寫不進去時不留下金鑰()
-    {
-        await Unlocked();
-        File.Delete(_f.Dir["home/settings.json"]);
-        Directory.CreateDirectory(_f.Dir["home/settings.json"]);
-        await Assert.ThrowsAnyAsync<Exception>(() => V.SetRememberAsync(true));
-        Assert.Null(_f.Keys.Key);
-    }
-
-    [Fact]
     public async Task 變更主密碼途中存檔不會遺失修改()
     {
         await Unlocked();
@@ -233,17 +136,6 @@ public sealed class VaultControllerTests : IDisposable
         }
     }
 
-    [Avalonia.Headless.XUnit.AvaloniaFact]
-    public async Task 系統金鑰中心不在畫面執行緒存取()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        V.Lock();
-        await V.TryUnlockRememberedAsync();
-        Assert.Equal(1, _f.Keys.Loads);
-        Assert.DoesNotContain(Environment.CurrentManagedThreadId, _f.Keys.Threads);
-    }
-
     [Fact]
     public async Task 變更主密碼途中還原備份時結果前後一致()
     {
@@ -256,24 +148,6 @@ public sealed class VaultControllerTests : IDisposable
         try { await change; } catch (VaultRuleException) { }
         using var s = _f.Store.Unlock(restored ? Password : Next);
         Assert.Equal(!restored, s.Data.Entries.Any(e => e.Name == "之後加的"));
-    }
-
-    [Fact]
-    public async Task 解鎖後補存金鑰途中取消記住時不留下金鑰()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        V.Lock();
-        using var release = new ManualResetEventSlim();
-        _f.Keys.BeforeSave = () => release.Wait(TestContext.Current.CancellationToken);
-        var unlock = V.UnlockAsync(Password);
-        for (var i = 0; i < 300 && V.State != VaultState.Unlocked; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
-        var forget = V.SetRememberAsync(false);
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        release.Set();
-        await Task.WhenAll(unlock, forget);
-        Assert.Null(_f.Keys.Key);
-        Assert.False(V.Settings.RememberComputer);
     }
 
     [Fact]

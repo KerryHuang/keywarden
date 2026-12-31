@@ -13,10 +13,8 @@
   <data name="訊息格式不符" xml:space="preserve"><value>The message format is not recognized</value></data>
   <data name="{0}（代碼 {1}）" xml:space="preserve"><value>{0} (code {1})</value></data>
   <data name="只支援 Windows 與 macOS" xml:space="preserve"><value>Only Windows and macOS are supported</value></data>
-  <data name="無法寫入 macOS 鑰匙圈" xml:space="preserve"><value>Can’t write to the macOS keychain</value></data>
   <data name="無法讀取 macOS 鑰匙圈" xml:space="preserve"><value>Can’t read the macOS keychain</value></data>
   <data name="無法刪除 macOS 鑰匙圈的項目" xml:space="preserve"><value>Can’t delete the macOS keychain item</value></data>
-  <data name="無法寫入 Windows 認證管理員" xml:space="preserve"><value>Can’t write to Windows Credential Manager</value></data>
   <data name="無法讀取 Windows 認證管理員" xml:space="preserve"><value>Can’t read Windows Credential Manager</value></data>
   <data name="無法刪除 Windows 認證管理員的項目" xml:space="preserve"><value>Can’t delete the Windows Credential Manager item</value></data>
   <data name="檔案不是 UTF-8 編碼，請另存為 UTF-8 的 CSV 再匯入" xml:space="preserve"><value>The file is not UTF-8. Save it as a UTF-8 CSV and import it again</value></data>
@@ -77,12 +75,10 @@
   <data name="環境變數的名稱或內容不正確" xml:space="preserve"><value>An environment variable’s name or value is invalid</value></data>
   <data name="看不懂這個要求，kw 與 keywarden 的版本可能不同" xml:space="preserve"><value>The request was not understood. kw and keywarden may be different versions</value></data>
   <data name="處理要求時發生錯誤（{0}）" xml:space="preserve"><value>An error occurred while handling the request ({0})</value></data>
-  <data name="「{0}」（自報，未驗證）要求使用帳密。解鎖後會再請你核准。" xml:space="preserve"><value>“{0}” (self-reported, not verified) wants to use a credential. You’ll be asked to approve it after unlocking.</value></data>
   <data name="剪貼簿正被其他程式使用，請再試一次" xml:space="preserve"><value>Another program is using the clipboard. Try again</value></data>
   <data name="keywarden 匯出檔或 CSV" xml:space="preserve"><value>keywarden export or CSV</value></data>
   <data name="無法讀寫檔案：{0}" xml:space="preserve"><value>Can’t read or write the file: {0}</value></data>
   <data name="目前的主密碼不對" xml:space="preserve"><value>The current master password is wrong</value></data>
-  <data name="無法更新系統金鑰中心，已關閉「記住這台電腦」" xml:space="preserve"><value>the system key store couldn’t be updated, so “Remember this computer” was turned off</value></data>
   <data name="主密碼已變更，但{0}" xml:space="preserve"><value>The master password was changed, but {0}</value></data>
   <data name="已上鎖，操作已取消" xml:space="preserve"><value>keywarden was locked, so this was cancelled</value></data>
   <data name="已上鎖" xml:space="preserve"><value>Locked</value></data>
@@ -116,7 +112,6 @@
   <data name="變數 {0}" xml:space="preserve"><value>Variables {0}</value></data>
   <data name="之後完全相同的要求不再詢問，直到你撤銷：" xml:space="preserve"><value>Identical requests won’t be asked about again until you revoke this:</value></data>
   <data name="比對的是執行檔路徑與參數，不含檔案內容：腳本被改掉也會照樣放行。" xml:space="preserve"><value>Only the program path and arguments are compared, not file contents: a script is still allowed after it has been modified.</value></data>
-  <data name="上鎖時也要能執行的話，請同時開啟「記住這台電腦」。" xml:space="preserve"><value>To allow this while locked, also turn on “Remember this computer”.</value></data>
   <data name="已授權，可在「授權」頁撤銷" xml:space="preserve"><value>Authorized. You can revoke it on the Authorizations tab</value></data>
   <data name="全部撤銷" xml:space="preserve"><value>Revoke all</value></data>
   <data name="完全相同的要求不再詢問。長期授權從「使用紀錄」建立；限時允許在程式結束後失效。" xml:space="preserve"><value>Identical requests aren’t asked about again. Create lasting authorizations from the Activity tab; timed ones end when keywarden quits.</value></data>
@@ -189,14 +184,8 @@
   <data name="紫" xml:space="preserve"><value>Purple</value></data>
   <data name="灰" xml:space="preserve"><value>Gray</value></data>
   <data name="自訂" xml:space="preserve"><value>Custom</value></data>
-  <data name="已記住這台電腦：按一下就能解鎖，不必輸入主密碼。" xml:space="preserve"><value>This computer is remembered: unlock with one click, without the master password.</value></data>
-  <data name="目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。" xml:space="preserve"><value>The master password is required for every unlock. You can store the unlock key in Credential Manager or the keychain to unlock with one click.</value></data>
   <data name="不再記住這台電腦" xml:space="preserve"><value>Forget this computer</value></data>
-  <data name="記住這台電腦" xml:space="preserve"><value>Remember this computer</value></data>
   <data name="沒有權限變更這項設定" xml:space="preserve"><value>You don’t have permission to change this setting</value></data>
-  <data name="解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。" xml:space="preserve"><value>The unlock key will be stored in Credential Manager or the keychain, so you can unlock without the master password.</value></data>
-  <data name="代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。" xml:space="preserve"><value>The trade-off: malware running under your account could get the key and read every credential.</value></data>
-  <data name="已記住這台電腦" xml:space="preserve"><value>This computer is now remembered</value></data>
   <data name="已刪除系統中的金鑰" xml:space="preserve"><value>The key was deleted from the system</value></data>
   <data name="環境已儲存" xml:space="preserve"><value>Environment saved</value></data>
   <data name="環境已刪除" xml:space="preserve"><value>Environment deleted</value></data>
@@ -215,7 +204,6 @@
   <data name="keywarden 已上鎖" xml:space="preserve"><value>keywarden is locked</value></data>
   <data name="輸入主密碼解鎖。" xml:space="preserve"><value>Enter the master password to unlock.</value></data>
   <data name="解鎖" xml:space="preserve"><value>Unlock</value></data>
-  <data name="這台電腦已記住金鑰。" xml:space="preserve"><value>This computer remembers the key.</value></data>
   <data name="找不到保管檔，但有備份" xml:space="preserve"><value>Vault file missing, but there are backups</value></data>
   <data name="保管檔可能被移動或刪除。建議先從備份還原。" xml:space="preserve"><value>The vault file may have been moved or deleted. Restoring a backup first is recommended.</value></data>
   <data name="無法使用這台電腦記住的金鑰，請輸入主密碼" xml:space="preserve"><value>The remembered key can’t be used. Enter the master password</value></data>
@@ -331,4 +319,35 @@
   <data name="已永久刪除" xml:space="preserve"><value>Permanently deleted</value></data>
   <data name="已移到最近刪除" xml:space="preserve"><value>Moved to Recently deleted</value></data>
   <data name="產生高強度密碼" xml:space="preserve"><value>Generate strong password</value></data>
+  <data name="沒有完成 {0} 驗證" xml:space="preserve"><value>{0} verification wasn’t completed</value></data>
+  <data name="{0} 解鎖已失效，請輸入主密碼" xml:space="preserve"><value>{0} unlock is no longer valid. Enter your master password</value></data>
+  <data name="現在不能使用 {0}，請輸入主密碼" xml:space="preserve"><value>{0} isn’t available right now. Enter your master password</value></data>
+  <data name="解鎖 keywarden" xml:space="preserve"><value>unlock keywarden</value></data>
+  <data name="設定用 {0} 解鎖 keywarden" xml:space="preserve"><value>set up {0} unlock for keywarden</value></data>
+  <data name="沒有完成驗證，已關閉 {0} 解鎖。可以在設定頁重新開啟" xml:space="preserve"><value>{0} unlock was turned off because verification wasn’t completed. You can turn it on again in Settings</value></data>
+  <data name="有程式要求列出帳密的名稱。解鎖後才會提供，不含帳號與密碼。" xml:space="preserve"><value>A program wants to list your credential names. They’re provided after you unlock, without accounts or passwords.</value></data>
+  <data name="沒有完成驗證。可以再試一次，或改用主密碼。" xml:space="preserve"><value>Verification wasn’t completed. Try again or use your master password.</value></data>
+  <data name="用 {0} 驗證後解鎖。" xml:space="preserve"><value>Verify with {0} to unlock.</value></data>
+  <data name="用 {0} 解鎖" xml:space="preserve"><value>Unlock with {0}</value></data>
+  <data name="改用 {0} 解鎖" xml:space="preserve"><value>Switch to {0}</value></data>
+  <data name="「記住這台電腦」已改成用 {0} 驗證本人。設定一次，之後都用它解鎖。" xml:space="preserve"><value>“Remember this computer” now uses {0} to verify it’s you. Set it up once, then unlock with it from now on.</value></data>
+  <data name="這台電腦已記住金鑰，但沒有驗證本人。請確認你記得主密碼，或到系統設定啟用 {0}。" xml:space="preserve"><value>This computer remembers the key but doesn’t verify it’s you. Make sure you remember your master password, or turn on {0} in system settings.</value></data>
+  <data name="關閉 {0} 解鎖" xml:space="preserve"><value>Turn off {0} unlock</value></data>
+  <data name="已開啟。解鎖時用 {0} 驗證，主密碼留作備用。" xml:space="preserve"><value>On. {0} unlocks keywarden, and your master password is the backup.</value></data>
+  <data name="目前要輸入主密碼解鎖。開啟後改用 {0} 驗證；上鎖時程式與 AI 要用帳密，也會先請你驗證。" xml:space="preserve"><value>You currently unlock with your master password. Turn this on to use {0} instead. Programs and AI that need credentials while locked will also ask you to verify first.</value></data>
+  <data name="這台電腦還沒有設定 {0}。請先到系統設定啟用，再回來開啟。" xml:space="preserve"><value>{0} isn’t set up on this computer. Turn it on in system settings, then come back here.</value></data>
+  <data name="現在不能使用 {0}，請稍後再試。遠端連線時不能設定。" xml:space="preserve"><value>{0} isn’t available right now. Try again later. It can’t be set up over a remote connection.</value></data>
+  <data name="已關閉 {0} 解鎖" xml:space="preserve"><value>{0} unlock is off</value></data>
+  <data name="已開啟 {0} 解鎖" xml:space="preserve"><value>{0} unlock is on</value></data>
+  <data name="沒有完成驗證，{0} 解鎖沒有開啟" xml:space="preserve"><value>Verification wasn’t completed, so {0} unlock is off</value></data>
+  <data name="現在不能使用 {0}，解鎖沒有開啟" xml:space="preserve"><value>{0} isn’t available right now, so {0} unlock is off</value></data>
+  <data name="以後用 {0} 解鎖？主密碼仍然有效，留作備用。" xml:space="preserve"><value>Unlock with {0} from now on? Your master password still works as a backup.</value></data>
+  <data name="設定 {0}" xml:space="preserve"><value>Set up {0}</value></data>
+  <data name="正在下載新版… {0}" xml:space="preserve"><value>Downloading the new version… {0}</value></data>
+  <data name="下載沒有完成，稍後會自動再試" xml:space="preserve"><value>The download didn’t finish. keywarden will try again later.</value></data>
+  <data name="已產生新密碼" xml:space="preserve"><value>New password generated</value></data>
+  <data name="已上鎖時會先請你解鎖，沒有人在場就不會執行。" xml:space="preserve"><value>When keywarden is locked, you’re asked to unlock it first. If no one is there, the program won’t run.</value></data>
+  <data name="「{0}」（自報，未驗證）要求使用帳密。解鎖後，已授權的要求會直接執行，其餘會再請你核准。" xml:space="preserve"><value>“{0}” (self-reported, not verified) wants to use credentials. After you unlock, requests you’ve already authorized run right away. You’ll be asked to approve the rest.</value></data>
+  <data name=" 0.4.0 留下的舊金鑰還沒刪掉，請按「不再記住這台電腦」。" xml:space="preserve"><value> The old key from 0.4.0 hasn’t been deleted yet. Select “Forget this computer”.</value></data>
+  <data name="先前的 {0} 視窗還開著，請先關閉它。" xml:space="preserve"><value>An earlier {0} window is still open. Close it first.</value></data>
 </root>

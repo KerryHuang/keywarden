@@ -19,6 +19,8 @@ public sealed class TempDir : IDisposable
     public void Dispose()
     {
         foreach (var f in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-        Directory.Delete(Root, true);
+        for (var i = 0; ; i++)
+            try { Directory.Delete(Root, true); return; }
+            catch (IOException) when (i < 40) { Thread.Sleep(50); } // 剛終止的子程序可能還佔著資料夾
     }
 }
