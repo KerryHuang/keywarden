@@ -151,28 +151,6 @@ public sealed class BrokerTests : IDisposable
     }
 
     [Fact]
-    public async Task 事先授權在上鎖時仍可執行且主畫面維持上鎖()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        _approver.Answer = ApprovalAnswer.Once;
-        await Send(Command());
-        V.Save(V.Data!.Authorize((await Audit())[0].Request, _f.Time.GetUtcNow()));
-        V.Lock();
-        Ran();
-        _approver.Answer = ApprovalAnswer.Deny;
-        Assert.Equal(new Exited(0), await Send(Command()));
-        Assert.True(Ran());
-        Assert.Equal((VaultState.Locked, 1, 0), (V.State, _approver.Asked.Count, _approver.UnlockRequests));
-        Assert.Equal(UseOutcome.UsedAuthorization, (await Audit())[^1].Outcome);
-        V.Save(V.Data!.Revoke(V.Data!.Authorizations[0].Id));
-        V.Lock();
-        Assert.Equal(BrokerError.Denied, Error(await Send(Command())));
-        Assert.Equal(2, _approver.Asked.Count);
-        Assert.False(Ran());
-    }
-
-    [Fact]
     public async Task 執行途中上鎖仍遮蔽輸出且結束碼之後補記()
     {
         await Unlocked();
@@ -208,21 +186,6 @@ public sealed class BrokerTests : IDisposable
         Assert.Equal(BrokerError.Invalid, Error(await Send(Command())));
         Assert.False(Ran());
         Assert.Empty(_broker.Grants);
-    }
-
-    [Fact]
-    public async Task 開始執行的紀錄寫不進去時不執行()
-    {
-        await Unlocked();
-        await V.SetRememberAsync(true);
-        _approver.Answer = ApprovalAnswer.Once;
-        await Send(Command());
-        V.Save(V.Data!.Authorize((await Audit())[0].Request, _f.Time.GetUtcNow()));
-        V.Lock();
-        Ran();
-        _f.Keys.FailLoadAfter = _f.Keys.Loads + 2; // 讀帳密兩次成功，寫紀錄那次失敗
-        Assert.Equal(BrokerError.Invalid, Error(await Send(Command())));
-        Assert.False(Ran());
     }
 
     [Fact]

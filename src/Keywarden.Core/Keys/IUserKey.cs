@@ -44,4 +44,17 @@ public static class UserKeys
 {
     /// <summary>畫面上顯示的名稱。</summary>
     public static string Name => OperatingSystem.IsMacOS() ? "Touch ID" : "Windows Hello";
+
+    /// <param name="name">硬體金鑰的名稱，不同的資料目錄各用各的。</param>
+    public static IUserKey ForCurrentPlatform(string name) => new NoUserKey();
+}
+
+/// <summary>這個平台或這次執行沒有可用的硬體金鑰。</summary>
+sealed class NoUserKey : IUserKey
+{
+    public string Platform => "none";
+    public UserKeyStatus Status() => UserKeyStatus.None;
+    public UserKeySecret Create(string reason, CancellationToken cancel) => throw new UserKeyException(UserKeyError.Unavailable);
+    public byte[] Derive(byte[] state, string reason, CancellationToken cancel) => throw new UserKeyException(UserKeyError.Unavailable);
+    public void Delete() { }
 }

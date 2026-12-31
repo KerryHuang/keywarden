@@ -30,7 +30,7 @@ public sealed partial class App : Application
     {
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var (paths, time) = (AppPaths.Default, TimeProvider.System);
-        var vault = new VaultController(new(paths.Directory, KdfParams.Default, time), KeyStores.ForCurrentPlatform(paths.KeyService), new(paths.Settings), time,
+        var vault = new VaultController(new(paths.Directory, KdfParams.Default, time), KeyStores.ForCurrentPlatform(paths.KeyService), new(UserKeys.ForCurrentPlatform(paths.KeyService), paths.Hello), new(paths.Settings), time,
             a => Dispatcher.UIThread.Post(a));
         Appearance.Apply(vault.Settings);
         MainWindow window = null!; // 下面幾個物件要用到視窗，建立順序上晚一步才指定

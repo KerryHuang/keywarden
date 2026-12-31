@@ -8,11 +8,23 @@ namespace Keywarden.App;
 
 public enum VaultState { Missing, Locked, Unlocked }
 
+/// <param name="Upgrade">用 0.4.0 留下的舊金鑰設定 Hello，設好後解鎖。</param>
+/// <param name="Legacy">這台電腦確定沒有 Hello，暫時照舊用舊金鑰解鎖。</param>
+public enum UnlockMethod { Password, Hello, Upgrade, Legacy }
+
+/// <param name="Lost">金鑰已失效，要輸入主密碼。</param>
+/// <param name="Superseded">途中上鎖、還原，或提出要求的程式都已離開；這次驗證不算數。</param>
+public enum HelloResult { Unlocked, Canceled, Lost, Unavailable, Superseded }
+
+/// <param name="Offer">詢問要不要設定 Hello 解鎖。</param>
+/// <param name="Renew">Hello 解鎖已失效，直接重新設定。</param>
+public enum HelloFollowUp { Offer, Renew }
+
 /// <summary>
 /// 保管解鎖狀態的唯一位置。所有成員都在 UI 執行緒呼叫，只有金鑰推導在背景執行；
 /// <paramref name="post"/> 把閒置計時器的回呼送回 UI 執行緒。
 /// </summary>
-public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsStore settings, TimeProvider time, Action<Action>? post = null) : IDisposable
+public sealed class VaultController(VaultStore store, IKeyStore keys, HelloUnlock hello, SettingsStore settings, TimeProvider time, Action<Action>? post = null) : IDisposable
 {
     // session 的寫入、還原、釋放與背景工作一次只能有一個
     readonly Lock _gate = new();
@@ -20,8 +32,20 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     ITimer? _idle;
     int _lockRequests;
     readonly List<Action<VaultSession>> _pendingAudit = [];
-    // 金鑰中心可能等使用者回應很久；寫入、刪除與「記住」設定要一起完成，不能交錯
-    readonly SemaphoreSlim _keysGate = new(1);
+    // 會等使用者驗證很久；設定、關閉與變更主密碼後的重新包住不能交錯
+    readonly SemaphoreSlim _helloGate = new(1);
+    Verification? _verifying;
+    CancellationTokenSource? _setup;
+    bool _helloLost, _legacyLost;
+
+    /// <summary>進行中的一次解鎖驗證，同時要解鎖的都等這一個。</summary>
+    sealed class Verification
+    {
+        public readonly CancellationTokenSource Cancel = new();
+        public Task<HelloResult> Task = null!;
+        public bool ByUser;
+        public int Requests;
+    }
 
     public event Action? StateChanged;
 
@@ -62,50 +86,200 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
 
     public async Task UnlockAsync(string password)
     {
+        _verifying?.Cancel.Cancel();
         await OpenAsync(() => store.Unlock(password));
-        // 金鑰可能剛因不符而刪除（例如還原過備份），趁這次補回；失敗不影響使用
-        if (_session is not null && Settings.RememberComputer)
-            try { await RefreshKeyAsync(_session); } catch (KeyStoreException) { }
+        if (_session is not { } session) return;
+        // 已證明記得主密碼，不需要再留著免驗證的舊金鑰
+        var upgrade = Settings.RememberComputer && !HelloEnabled;
+        await TryDropLegacyAsync();
+        var followUp = _helloLost && HelloEnabled ? HelloFollowUp.Renew : upgrade ? HelloFollowUp.Offer : (HelloFollowUp?)null;
+        if (followUp is null || await Task.Run(hello.Status) != UserKeyStatus.Available || _session != session) return;
+        FollowUp?.Invoke(followUp.Value);
     }
 
-    /// <summary>沒開啟記住、讀不到金鑰或金鑰不符時回傳 false，改請使用者輸入主密碼。</summary>
-    public async Task<bool> TryUnlockRememberedAsync()
+    /// <summary>用主密碼解鎖後，畫面要接著處理的事。</summary>
+    public event Action<HelloFollowUp>? FollowUp;
+
+    public bool HelloEnabled => hello.Enabled;
+
+    public Task<UserKeyStatus> GetHelloStatusAsync() => Task.Run(hello.Status);
+
+    /// <summary>取消過一次驗證後為 false：之後的要求只顯示畫面，不再自己跳出驗證。</summary>
+    public bool AutoPrompt { get; private set; } = true;
+    public void ResetAutoPrompt() => AutoPrompt = true;
+
+    public async Task<UnlockMethod> GetUnlockMethodAsync()
     {
-        if (!Settings.RememberComputer) return false;
-        // 鑰匙圈可能跳出系統詢問而等很久；等待期間要求上鎖就不能再解鎖
-        var requests = _lockRequests;
-        byte[]? key;
-        try { key = await Task.Run(keys.Load); } catch (KeyStoreException) { return false; }
-        if (key is null) return false;
+        if (HelloEnabled) return _helloLost ? UnlockMethod.Password : UnlockMethod.Hello;
+        if (!Settings.RememberComputer || _legacyLost) return UnlockMethod.Password;
+        return await Task.Run(hello.Status) switch
+        {
+            UserKeyStatus.Available => UnlockMethod.Upgrade,
+            UserKeyStatus.None => UnlockMethod.Legacy,
+            _ => UnlockMethod.Password, // 可能只是暫時不能驗證，不能因此免驗證
+        };
+    }
+
+    /// <summary>驗證本人後解鎖；已有驗證在進行就等同一個。</summary>
+    /// <param name="byUser">使用者自己要解鎖。否則是程式或 AI 的要求，全部離開後這次驗證就作廢。</param>
+    /// <param name="cancel">這個要求不再等待。</param>
+    public async Task<HelloResult> UnlockWithHelloAsync(bool byUser, CancellationToken cancel = default)
+    {
+        while (_verifying is { Cancel.IsCancellationRequested: true } old)
+            try { await old.Task.WaitAsync(cancel); } catch (OperationCanceledException) { return HelloResult.Superseded; }
+        if (_session is not null) return HelloResult.Unlocked;
+        var verification = _verifying;
+        if (verification is null)
+        {
+            _verifying = verification = new();
+            verification.Task = VerifyAsync(verification);
+        }
+        if (byUser) verification.ByUser = true; else verification.Requests++;
+        try { return await verification.Task.WaitAsync(cancel); }
+        catch (OperationCanceledException) { return HelloResult.Superseded; }
+        finally { if (!byUser && --verification.Requests == 0 && !verification.ByUser) verification.Cancel.Cancel(); }
+    }
+
+    async Task<HelloResult> VerifyAsync(Verification verification)
+    {
+        await Task.Yield(); // 先讓呼叫的人登記是誰在等
+        var (requests, cancel) = (_lockRequests, verification.Cancel.Token);
+        byte[] key = [];
         try
         {
+            var method = await GetUnlockMethodAsync();
+            if (method is not (UnlockMethod.Hello or UnlockMethod.Upgrade)) return HelloResult.Unavailable;
+            key = await Task.Run(() => method == UnlockMethod.Hello ? hello.Load(T("解鎖 keywarden"), cancel) : Upgrade(cancel));
+            if (cancel.IsCancellationRequested) return HelloResult.Superseded;
             await OpenAsync(() => store.UnlockWithKey(key), requests);
-            return _session is not null;
+            if (_session is null) return HelloResult.Superseded;
+            await TryDropLegacyAsync();
+            return HelloResult.Unlocked;
+        }
+        catch (UserKeyException e)
+        {
+            if (cancel.IsCancellationRequested) return HelloResult.Superseded;
+            if (e.Error == UserKeyError.Canceled) AutoPrompt = false;
+            _helloLost |= e.Error == UserKeyError.Lost && HelloEnabled;
+            return Describe(e);
         }
         catch (SealedFileException)
         {
-            try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
-            return false;
+            if (cancel.IsCancellationRequested) return HelloResult.Superseded;
+            if (HelloEnabled) _helloLost = true; else await DropUselessLegacyAsync();
+            return HelloResult.Lost;
         }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            if (_verifying == verification) _verifying = null;
+        }
+    }
+
+    /// <summary>確認舊金鑰有效後設定 Hello。舊金鑰等解鎖成功才刪除，中途停下來都還能再試。</summary>
+    byte[] Upgrade(CancellationToken cancel)
+    {
+        byte[]? key;
+        try { key = keys.Load(); } catch (KeyStoreException) { throw new UserKeyException(UserKeyError.Unavailable); }
+        if (key is null) throw new SealedFileException("");
+        try
+        {
+            lock (_gate) store.UnlockWithKey(key).Dispose();
+            hello.Enable(key, SetupReason, cancel);
+            return key;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw;
+        }
+    }
+
+    static string SetupReason => T("設定用 {0} 解鎖 keywarden", UserKeys.Name);
+
+    static HelloResult Describe(UserKeyException e) => e.Error switch
+    {
+        UserKeyError.Canceled => HelloResult.Canceled,
+        UserKeyError.Lost => HelloResult.Lost,
+        _ => HelloResult.Unavailable,
+    };
+
+    /// <summary>只給確定沒有 Hello 的電腦；不能用時回傳 false，改請使用者輸入主密碼。</summary>
+    public async Task<bool> UnlockLegacyAsync()
+    {
+        var requests = _lockRequests;
+        if (await GetUnlockMethodAsync() != UnlockMethod.Legacy) return false;
+        byte[]? key;
+        // 鑰匙圈可能跳出系統詢問而等很久；等待期間要求上鎖就不能再解鎖
+        try { key = await Task.Run(keys.Load); } catch (KeyStoreException) { return false; }
+        try
+        {
+            if (key is null) throw new SealedFileException("");
+            await OpenAsync(() => store.UnlockWithKey(key), requests);
+            return _session is not null;
+        }
+        catch (SealedFileException) { await DropUselessLegacyAsync(); return false; }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    public async Task SetRememberAsync(bool remember)
+    /// <summary>設定或重新設定，要通過驗證才算開啟；沒完成時是關閉的。</summary>
+    public async Task<HelloResult> EnableHelloAsync()
     {
         var session = Session;
-        await _keysGate.WaitAsync();
+        var setup = _setup = new();
+        await _helloGate.WaitAsync();
+        byte[] key = [];
         try
         {
-            if (remember) await StoreKeyAsync(session); else await Task.Run(keys.Delete);
-            try { UpdateSettings(Settings with { RememberComputer = remember }); }
-            catch when (remember)
-            {
-                // 畫面會顯示「未記住」，系統裡就不能留著可用的金鑰
-                await Task.Run(keys.Delete);
-                throw;
-            }
+            if (setup.IsCancellationRequested || _session != session) return HelloResult.Superseded;
+            lock (_gate) key = session.CopyDataKey();
+            Touch();
+            await Task.Run(() => hello.Enable(key, SetupReason, setup.Token));
+            _helloLost = false;
+            await TryDropLegacyAsync();
+            return HelloResult.Unlocked;
         }
-        finally { _keysGate.Release(); }
+        catch (UserKeyException e) { return setup.IsCancellationRequested ? HelloResult.Superseded : Describe(e); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            if (_setup == setup) _setup = null;
+            _helloGate.Release();
+        }
+    }
+
+    /// <summary>關閉 Hello 解鎖，也刪除 0.4.0 留下的舊金鑰。</summary>
+    public async Task DisableHelloAsync()
+    {
+        _setup?.Cancel();
+        await _helloGate.WaitAsync();
+        try
+        {
+            await Task.Run(hello.Disable);
+            _helloLost = false;
+            await DropLegacyAsync();
+        }
+        finally { _helloGate.Release(); }
+    }
+
+    /// <summary>先刪金鑰再改設定；刪不掉時設定還在，下次解鎖會再刪。</summary>
+    async Task DropLegacyAsync()
+    {
+        if (!Settings.RememberComputer) return;
+        await Task.Run(keys.Delete);
+        UpdateSettings(Settings with { RememberComputer = false });
+    }
+
+    async Task TryDropLegacyAsync()
+    {
+        try { await DropLegacyAsync(); } catch (Exception e) when (e is KeyStoreException or IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>舊金鑰打不開保管檔，留著沒有用；保留設定，用主密碼解鎖後才會提議設定 Hello。</summary>
+    async Task DropUselessLegacyAsync()
+    {
+        _legacyLost = true;
+        try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
     }
 
     /// <returns>需要告訴使用者的提示；null 表示全部完成。</returns>
@@ -120,16 +294,40 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unrecorded = T("部分舊備份無法刪除，仍可用舊密碼開啟"); }
         var warning = await InBackground(s => s.ChangePassword(next, s.Data.PurgeExpired(time.GetUtcNow()))) ?? unrecorded;
         Saved?.Invoke();
-        if (!Settings.RememberComputer || _session != session) return Describe(warning);
-        try { await RefreshKeyAsync(session); return Describe(warning); }
-        catch (KeyStoreException)
-        {
-            try { await Task.Run(keys.Delete); } catch (KeyStoreException) { }
-            UpdateSettings(Settings with { RememberComputer = false });
-            return Describe(string.Join(T("；"), new[] { warning, T("無法更新系統金鑰中心，已關閉「記住這台電腦」") }.OfType<string>()));
-        }
+        await TryDropLegacyAsync();
+        return Describe(await RewrapAsync(session) ? warning : string.Join(T("；"), new[] { warning, T("沒有完成驗證，已關閉 {0} 解鎖。可以在設定頁重新開啟", UserKeys.Name) }.OfType<string>()));
 
         static string? Describe(string? problem) => problem is null ? null : T("主密碼已變更，但{0}", problem);
+    }
+
+    /// <summary>資料金鑰已換，要重新包住。</summary>
+    /// <returns>是否還能用 Hello 解鎖；沒開啟時也是 true。</returns>
+    async Task<bool> RewrapAsync(VaultSession session)
+    {
+        await _helloGate.WaitAsync();
+        byte[] key = [];
+        var setup = _setup = new();
+        try
+        {
+            if (!HelloEnabled) return true;
+            if (_session != session) { _helloLost = true; return true; } // 已上鎖；下次改用主密碼並重新設定
+            lock (_gate) key = session.CopyDataKey();
+            await Task.Run(() => hello.Rewrap(key, SetupReason, setup.Token));
+            _helloLost = false;
+            return true;
+        }
+        catch (UserKeyException) when (setup.IsCancellationRequested) { _helloLost = true; return true; } // 途中上鎖，處理同上
+        catch (Exception e) when (e is UserKeyException or IOException or UnauthorizedAccessException)
+        {
+            try { await Task.Run(hello.Disable); } catch (Exception d) when (d is IOException or UnauthorizedAccessException) { _helloLost = true; }
+            return false;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            if (_setup == setup) _setup = null;
+            _helloGate.Release();
+        }
     }
 
     public Task<bool> VerifyPasswordAsync(string password) => InBackground(s => s.VerifyPassword(password));
@@ -164,6 +362,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         {
             restore();
             _lockRequests++; // 還在等金鑰推導的解鎖拿到的是還原前的內容，要作廢
+            CancelHello();
             CloseSession();
         }
         Restored?.Invoke();
@@ -179,7 +378,7 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public IReadOnlyList<AuditRecord> ReadAudit() { lock (_gate) return Session.ReadAudit(); }
 
     /// <summary>
-    /// 給程式與 AI 的要求讀取。上鎖但已記住這台電腦時暫時開啟，不改變畫面的上鎖狀態；沒有記住時回傳 null。
+    /// 給程式與 AI 的要求讀取；上鎖時回傳 null，不會自己取用任何金鑰。
     /// 不算使用者操作，不延後自動上鎖。
     /// </summary>
     public Task<VaultData?> ReadAsync() => UseAsync(s => s.Data);
@@ -197,24 +396,8 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     {
         if (_session is { } session)
             try { return await Task.Run(() => { lock (_gate) return work(session); }); }
-            catch (ObjectDisposedException) { /* 剛好上鎖，改走記住的金鑰 */ }
-        if (!Settings.RememberComputer) return null;
-        byte[]? key;
-        try { key = await Task.Run(keys.Load); } catch (KeyStoreException) { return null; }
-        if (key is null) return null;
-        try
-        {
-            return await Task.Run(() =>
-            {
-                lock (_gate)
-                {
-                    using var opened = store.UnlockWithKey(key);
-                    return work(opened);
-                }
-            });
-        }
-        catch (SealedFileException) { return null; }
-        finally { CryptographicOperations.ZeroMemory(key); }
+            catch (ObjectDisposedException) { /* 剛好上鎖 */ }
+        return null;
     }
 
     void WritePendingAudit(VaultSession session)
@@ -246,10 +429,17 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
     public void Lock()
     {
         _lockRequests++;
+        CancelHello();
         LockRequested?.Invoke();
         if (_session is null) return;
         CloseSession();
         StateChanged?.Invoke();
+    }
+
+    void CancelHello()
+    {
+        _verifying?.Cancel.Cancel();
+        _setup?.Cancel();
     }
 
     /// <summary>等待背景工作，上鎖時就不再等並丟 <see cref="OperationCanceledException"/>；工作可能卡很久，不能讓它留住已解密的畫面。</summary>
@@ -284,31 +474,15 @@ public sealed class VaultController(VaultStore store, IKeyStore keys, SettingsSt
         StateChanged?.Invoke();
     }
 
-    /// <summary>更新已記住的金鑰；等待期間使用者取消記住就不寫。</summary>
-    async Task RefreshKeyAsync(VaultSession session)
-    {
-        await _keysGate.WaitAsync();
-        try { if (Settings.RememberComputer && _session == session) await StoreKeyAsync(session); }
-        finally { _keysGate.Release(); }
-    }
-
-    /// <summary>先複製金鑰再到背景寫入，途中上鎖不影響。</summary>
-    async Task StoreKeyAsync(VaultSession session)
-    {
-        byte[] key;
-        lock (_gate) key = session.CopyDataKey();
-        try { await Task.Run(() => keys.Save(key)); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
-
     void CloseSession()
     {
         _idle?.Dispose();
         _idle = null;
         var session = _session;
         _session = null;
+        if (session is not null) AutoPrompt = true;
         lock (_gate) session?.Dispose();
     }
 
-    public void Dispose() => CloseSession();
+    public void Dispose() { CancelHello(); CloseSession(); }
 }

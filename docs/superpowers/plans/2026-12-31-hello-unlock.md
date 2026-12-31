@@ -186,7 +186,21 @@
 - [ ] **Step 4:** 測試通過
 - [ ] **Step 5: Commit** `feat(update): 下載新版時顯示進度`
 
-### Task 8: 文件、版本與整體驗收
+### Task 8: 按鈕按下後的回應
+
+使用者在實作途中加入：按「複製」後看不出有沒有成功，類似的地方都要調整。
+
+**Files:**
+- Modify: 盤點後決定；至少 `Views/VaultView.axaml(.cs)`
+- Test: 對應畫面的測試
+
+- [ ] **Step 1:** 盤點每個按鈕按下後的回應，列出看不出結果的
+- [ ] **Step 2: 寫測試**：複製成功後，被按的按鈕本身顯示已複製，約 2 秒後恢復；失敗時不顯示成功；連按或改按另一顆時只有最後一顆顯示
+- [ ] **Step 3: 實作**，盤點到的其他位置用同一種做法
+- [ ] **Step 4:** 測試通過，看過截圖
+- [ ] **Step 5: Commit** `feat(app): 按下按鈕後立即顯示結果`
+
+### Task 9: 文件、版本與整體驗收
 
 **Files:**
 - Modify: `README.md`、`docs/manual.md`、`docs/feature.md`、`AGENTS.md`、`Directory.Build.props`（0.5.0）

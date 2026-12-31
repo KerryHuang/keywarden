@@ -23,7 +23,7 @@ public sealed partial class UnlockView : UserControl
         BackupList.ItemsSource = _backups.Select(b => b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")).ToList();
         BackupList.SelectedIndex = 0;
         SetMode(vault.State == VaultState.Missing ? (_backups.Count > 0 ? Mode.MissingWithBackup : Mode.Create)
-            : vault.Settings.RememberComputer ? Mode.Remembered : Mode.Password);
+            : vault.HelloEnabled ? Mode.Remembered : Mode.Password);
         AttachedToVisualTree += (_, _) => { vault.LockRequested += ClearInputs; PasswordInput.Focus(); };
         DetachedFromVisualTree += (_, _) => { vault.LockRequested -= ClearInputs; ClearInputs(); };
     }
@@ -71,7 +71,7 @@ public sealed partial class UnlockView : UserControl
             {
                 case Mode.Create: await _vault.CreateAsync(password); break;
                 case Mode.Password: await _vault.UnlockAsync(password); break;
-                case Mode.Remembered when !await _vault.TryUnlockRememberedAsync():
+                case Mode.Remembered when await _vault.UnlockWithHelloAsync(true) != HelloResult.Unlocked:
                     SetMode(Mode.Password);
                     ShowError(T("無法使用這台電腦記住的金鑰，請輸入主密碼"));
                     break;

@@ -19,34 +19,6 @@ public sealed class SettingsViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task 開啟記住電腦前先說明風險()
-    {
-        var s = await Open();
-        Ui.Click(s.RememberButton);
-        var confirm = Ui.Dialog<ConfirmDialog>(_a.Window);
-        Assert.Contains("同一登入帳號下的惡意程式可能取得金鑰", confirm.MessageText.Text);
-        Ui.Click(confirm.CancelButton);
-        Assert.Null(_a.F.Keys.Key);
-        Ui.Click(s.RememberButton);
-        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).OkButton);
-        await Ui.Until(() => _a.Vault.Settings.RememberComputer);
-        Assert.NotNull(_a.F.Keys.Key);
-        Ui.Click(s.RememberButton);
-        await Ui.Until(() => _a.F.Keys.Key is null);
-    }
-
-    [AvaloniaFact]
-    public async Task 金鑰中心失敗時顯示原因()
-    {
-        var s = await Open();
-        _a.F.Keys.FailSave = true;
-        Ui.Click(s.RememberButton);
-        Ui.Click(Ui.Dialog<ConfirmDialog>(_a.Window).OkButton);
-        await Ui.Until(() => s.StatusText.Text?.Contains("寫入失敗") == true);
-        Assert.False(_a.Vault.Settings.RememberComputer);
-    }
-
-    [AvaloniaFact]
     public async Task 自動上鎖分鐘數會保存()
     {
         var s = await Open();

@@ -13,10 +13,8 @@
   <data name="訊息格式不符" xml:space="preserve"><value>The message format is not recognized</value></data>
   <data name="{0}（代碼 {1}）" xml:space="preserve"><value>{0} (code {1})</value></data>
   <data name="只支援 Windows 與 macOS" xml:space="preserve"><value>Only Windows and macOS are supported</value></data>
-  <data name="無法寫入 macOS 鑰匙圈" xml:space="preserve"><value>Can’t write to the macOS keychain</value></data>
   <data name="無法讀取 macOS 鑰匙圈" xml:space="preserve"><value>Can’t read the macOS keychain</value></data>
   <data name="無法刪除 macOS 鑰匙圈的項目" xml:space="preserve"><value>Can’t delete the macOS keychain item</value></data>
-  <data name="無法寫入 Windows 認證管理員" xml:space="preserve"><value>Can’t write to Windows Credential Manager</value></data>
   <data name="無法讀取 Windows 認證管理員" xml:space="preserve"><value>Can’t read Windows Credential Manager</value></data>
   <data name="無法刪除 Windows 認證管理員的項目" xml:space="preserve"><value>Can’t delete the Windows Credential Manager item</value></data>
   <data name="檔案不是 UTF-8 編碼，請另存為 UTF-8 的 CSV 再匯入" xml:space="preserve"><value>The file is not UTF-8. Save it as a UTF-8 CSV and import it again</value></data>
@@ -82,7 +80,6 @@
   <data name="keywarden 匯出檔或 CSV" xml:space="preserve"><value>keywarden export or CSV</value></data>
   <data name="無法讀寫檔案：{0}" xml:space="preserve"><value>Can’t read or write the file: {0}</value></data>
   <data name="目前的主密碼不對" xml:space="preserve"><value>The current master password is wrong</value></data>
-  <data name="無法更新系統金鑰中心，已關閉「記住這台電腦」" xml:space="preserve"><value>the system key store couldn’t be updated, so “Remember this computer” was turned off</value></data>
   <data name="主密碼已變更，但{0}" xml:space="preserve"><value>The master password was changed, but {0}</value></data>
   <data name="已上鎖，操作已取消" xml:space="preserve"><value>keywarden was locked, so this was cancelled</value></data>
   <data name="已上鎖" xml:space="preserve"><value>Locked</value></data>
@@ -334,4 +331,7 @@
   <data name="沒有完成 {0} 驗證" xml:space="preserve"><value>{0} verification wasn’t completed</value></data>
   <data name="{0} 解鎖已失效，請輸入主密碼" xml:space="preserve"><value>{0} unlock is no longer valid. Enter your master password</value></data>
   <data name="現在不能使用 {0}，請輸入主密碼" xml:space="preserve"><value>{0} isn’t available right now. Enter your master password</value></data>
+  <data name="解鎖 keywarden" xml:space="preserve"><value>unlock keywarden</value></data>
+  <data name="設定用 {0} 解鎖 keywarden" xml:space="preserve"><value>set up {0} unlock for keywarden</value></data>
+  <data name="沒有完成驗證，已關閉 {0} 解鎖。可以在設定頁重新開啟" xml:space="preserve"><value>{0} unlock was turned off because verification wasn’t completed. You can turn it on again in Settings</value></data>
 </root>

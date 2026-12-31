@@ -9,31 +9,13 @@ sealed unsafe partial class MacKeyStore(string service) : IKeyStore
 {
     const string Security = "/System/Library/Frameworks/Security.framework/Security";
     const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-    const int NotFound = -25300, Duplicate = -25299;
+    const int NotFound = -25300;
     const uint Utf8 = 0x08000100;
 
     static readonly nint SecurityLib = NativeLibrary.Load(Security), CoreLib = NativeLibrary.Load(CoreFoundation);
 
     static nint Constant(nint lib, string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(lib, name));
     static nint Sec(string name) => Constant(SecurityLib, name);
-
-    public void Save(ReadOnlySpan<byte> key)
-    {
-        nint data;
-        fixed (byte* p = key) data = CFDataCreate(0, p, key.Length);
-        try
-        {
-            var status = WithQuery(q => SecItemAdd(q, 0), (Sec("kSecValueData"), data));
-            if (status == Duplicate)
-            {
-                var update = Dictionary([(Sec("kSecValueData"), data)]);
-                try { status = WithQuery(q => SecItemUpdate(q, update)); }
-                finally { CFRelease(update); }
-            }
-            if (status != 0) throw new KeyStoreException(T("無法寫入 macOS 鑰匙圈"), status);
-        }
-        finally { CFRelease(data); }
-    }
 
     public byte[]? Load()
     {
@@ -75,11 +57,8 @@ sealed unsafe partial class MacKeyStore(string service) : IKeyStore
             return CFDictionaryCreate(0, k, v, items.Length, NativeLibrary.GetExport(CoreLib, "kCFTypeDictionaryKeyCallBacks"), NativeLibrary.GetExport(CoreLib, "kCFTypeDictionaryValueCallBacks"));
     }
 
-    [LibraryImport(Security)] private static partial int SecItemAdd(nint attributes, nint result);
-    [LibraryImport(Security)] private static partial int SecItemUpdate(nint query, nint attributes);
     [LibraryImport(Security)] private static partial int SecItemCopyMatching(nint query, out nint result);
     [LibraryImport(Security)] private static partial int SecItemDelete(nint query);
-    [LibraryImport(CoreFoundation)] private static partial nint CFDataCreate(nint allocator, byte* bytes, nint length);
     [LibraryImport(CoreFoundation)] private static partial byte* CFDataGetBytePtr(nint data);
     [LibraryImport(CoreFoundation)] private static partial nint CFDataGetLength(nint data);
     [LibraryImport(CoreFoundation, StringMarshalling = StringMarshalling.Utf8)] private static partial nint CFStringCreateWithCString(nint allocator, string text, uint encoding);

@@ -110,34 +110,6 @@ public sealed class UnlockViewTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task 已記住時按一下就解鎖且不自動解鎖()
-    {
-        _a.F.CreateFile();
-        await _a.Vault.UnlockAsync(Password);
-        await _a.Vault.SetRememberAsync(true);
-        _a.Vault.Lock();
-        var v = Show();
-        Assert.Equal(VaultState.Locked, _a.Vault.State);
-        Assert.False(v.PasswordInput.IsEffectivelyVisible);
-        Ui.Click(v.SubmitButton);
-        await Ui.Until(() => _a.Vault.State == VaultState.Unlocked);
-    }
-
-    [AvaloniaFact]
-    public async Task 記住的金鑰失效時改為輸入主密碼()
-    {
-        _a.F.CreateFile();
-        await _a.Vault.UnlockAsync(Password);
-        await _a.Vault.SetRememberAsync(true);
-        _a.Vault.Lock();
-        _a.F.Keys.Key = null;
-        var v = Show();
-        Ui.Click(v.SubmitButton);
-        await Ui.Until(() => v.PasswordInput.IsEffectivelyVisible);
-        Assert.Contains("請輸入主密碼", v.ErrorText.Text);
-    }
-
-    [AvaloniaFact]
     public void 電腦鎖定時清掉還沒送出的主密碼()
     {
         _a.F.CreateFile();

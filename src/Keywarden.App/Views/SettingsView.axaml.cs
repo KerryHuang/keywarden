@@ -91,7 +91,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (Vault.Data is not { } data) return;
         _loading = true;
-        var remember = Vault.Settings.RememberComputer;
+        var remember = Vault.HelloEnabled;
         RememberText.Text = remember ? T("已記住這台電腦：按一下就能解鎖，不必輸入主密碼。") : T("目前每次解鎖都要輸入主密碼。可以把解鎖金鑰存進系統的認證管理員或鑰匙圈，之後按一下就解鎖。");
         RememberButton.Content = remember ? T("不再記住這台電腦") : T("記住這台電腦");
         ThemeInput.SelectedIndex = (int)Vault.Settings.Theme;
@@ -125,9 +125,9 @@ public sealed partial class SettingsView : UserControl
 
     void OnRemember(object? sender, RoutedEventArgs e) => Run(async () =>
     {
-        var turnOn = !Vault.Settings.RememberComputer;
+        var turnOn = !Vault.HelloEnabled;
         if (turnOn && (!await ConfirmDialog.AskAsync(Owner, Vault, T("解鎖金鑰會存進系統的認證管理員或鑰匙圈，之後解鎖不必輸入主密碼。") + "\n\n" + T("代價是：同一登入帳號下的惡意程式可能取得金鑰，進而讀出所有帳密。"), T("記住這台電腦")) || Vault.Data is null)) return null;
-        await Vault.SetRememberAsync(turnOn);
+        if (turnOn) await Vault.EnableHelloAsync(); else await Vault.DisableHelloAsync();
         return turnOn ? T("已記住這台電腦") : T("已刪除系統中的金鑰");
     });
 

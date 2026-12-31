@@ -7,7 +7,7 @@ namespace Keywarden.Core.Keys;
 [SupportedOSPlatform("windows")]
 sealed unsafe partial class WindowsKeyStore(string service) : IKeyStore
 {
-    const int Generic = 1, PersistLocalMachine = 2, NotFound = 1168;
+    const int Generic = 1, NotFound = 1168;
 
     [StructLayout(LayoutKind.Sequential)]
     struct Credential
@@ -20,16 +20,6 @@ sealed unsafe partial class WindowsKeyStore(string service) : IKeyStore
         public uint Persist, AttributeCount;
         public void* Attributes;
         public char* TargetAlias, UserName;
-    }
-
-    public void Save(ReadOnlySpan<byte> key)
-    {
-        fixed (char* target = service, user = "keywarden")
-        fixed (byte* blob = key)
-        {
-            var credential = new Credential { Type = Generic, TargetName = target, UserName = user, Blob = blob, BlobSize = (uint)key.Length, Persist = PersistLocalMachine };
-            if (!CredWriteW(&credential, 0)) throw Error(T("無法寫入 Windows 認證管理員"));
-        }
     }
 
     public byte[]? Load()
@@ -46,10 +36,6 @@ sealed unsafe partial class WindowsKeyStore(string service) : IKeyStore
     }
 
     static KeyStoreException Error(string message) => new(message, Marshal.GetLastPInvokeError());
-
-    [LibraryImport("advapi32", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CredWriteW(Credential* credential, uint flags);
 
     [LibraryImport("advapi32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
