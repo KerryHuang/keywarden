@@ -334,4 +334,5 @@
   <data name="解鎖 keywarden" xml:space="preserve"><value>unlock keywarden</value></data>
   <data name="設定用 {0} 解鎖 keywarden" xml:space="preserve"><value>set up {0} unlock for keywarden</value></data>
   <data name="沒有完成驗證，已關閉 {0} 解鎖。可以在設定頁重新開啟" xml:space="preserve"><value>{0} unlock was turned off because verification wasn’t completed. You can turn it on again in Settings</value></data>
+  <data name="有程式要求列出帳密的名稱。解鎖後才會提供，不含帳號與密碼。" xml:space="preserve"><value>A program wants to list your credential names. They’re provided after you unlock, without accounts or passwords.</value></data>
 </root>

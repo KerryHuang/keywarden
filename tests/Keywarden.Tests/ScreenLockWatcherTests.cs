@@ -13,5 +13,6 @@ public sealed class ScreenLockWatcherTests
     public void 能讀取本機目前的狀態而不出錯()
     {
         using var watcher = new ScreenLockWatcher(() => { });
+        _ = ScreenLockWatcher.IsLocked();
     }
 }

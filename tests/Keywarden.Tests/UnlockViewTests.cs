@@ -125,7 +125,7 @@ public sealed class UnlockViewTests : IDisposable
         _a.F.CreateFile();
         _a.Vault.Lock();
         var window = new Keywarden.App.Views.MainWindow(_a.Services);
-        var approver = new Keywarden.App.Broker.UiApprover(_a.Vault, window.ShowNotice, _a.F.Time);
+        var approver = new Keywarden.App.Broker.UiApprover(_a.Vault, window.ShowNotice, _a.F.Time, () => false);
         var asked = approver.RequestUnlockAsync("排程\n", TestContext.Current.CancellationToken);
         Assert.Contains("排程⟨U+000A⟩", ((UnlockView)window.Content!).NoticeText.Text);
         Assert.False(asked.IsCompleted);

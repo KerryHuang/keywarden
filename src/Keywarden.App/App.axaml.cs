@@ -36,7 +36,7 @@ public sealed partial class App : Application
         MainWindow window = null!; // 下面幾個物件要用到視窗，建立順序上晚一步才指定
         var clipboard = new ClipboardGuard(new SystemClipboard(() => window.Clipboard!), time, f => Dispatcher.UIThread.Post(() => _ = f()));
         var startup = StartupRegistration.CreateDefault(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time), time);
+        var broker = new BrokerService(vault, new UiApprover(vault, notice => { Open(); window.ShowNotice(notice); }, time, ScreenLockWatcher.IsLocked), time);
         var backups = new BackupScheduler(vault, new BackupCopies(Environment.MachineName).Write, paths.Directory, time, a => Dispatcher.UIThread.Post(a));
         var current = typeof(App).Assembly.GetName().Version!;
         var installer = UpdateInstaller.ForCurrentInstall(AppContext.BaseDirectory);

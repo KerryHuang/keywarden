@@ -16,7 +16,7 @@ sealed class FakeApprover : IApprover
     public readonly List<ApprovalRequest> Asked = [];
     public int UnlockRequests;
     public Task<ApprovalAnswer> AskAsync(ApprovalRequest request, CancellationToken cancel) { Asked.Add(request); return OnAsk?.Invoke(request, cancel) ?? Task.FromResult(Answer); }
-    public Task<bool> RequestUnlockAsync(string source, CancellationToken cancel) { UnlockRequests++; return OnUnlock?.Invoke() ?? Task.FromResult(false); }
+    public Task<bool> RequestUnlockAsync(string? source, CancellationToken cancel) { UnlockRequests++; return OnUnlock?.Invoke() ?? Task.FromResult(false); }
 }
 
 public sealed class BrokerTests : IDisposable

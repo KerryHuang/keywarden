@@ -31,6 +31,26 @@ public sealed partial class ScreenLockWatcher : IDisposable
     /// <summary>經過時間比清醒時間多，表示中間睡眠過。</summary>
     internal static bool ShouldLock(TimeSpan total, TimeSpan awake, bool screenLocked) => screenLocked || total - awake > SleepTolerance;
 
+    /// <summary>現在是否鎖定，或使用者已離開這個工作階段；查不到時視為沒有鎖定。</summary>
+    public static unsafe bool IsLocked()
+    {
+        if (OperatingSystem.IsMacOS()) return MacIsLocked();
+        if (!OperatingSystem.IsWindows() || !WTSQuerySessionInformationW(0, CurrentSession, SessionInfoEx, out var info, out var size)) return false;
+        try { return size >= sizeof(SessionInfo) && info->Level == 1 && (info->State != Active || info->Flags == Locked); }
+        finally { WTSFreeMemory(info); }
+    }
+
+    const int CurrentSession = -1, SessionInfoEx = 25, Active = 0, Locked = 0;
+
+    /// <summary>WTSINFOEXW 的開頭；後面的欄位用不到。</summary>
+    [StructLayout(LayoutKind.Explicit)]
+    struct SessionInfo
+    {
+        [FieldOffset(0)] public int Level;
+        [FieldOffset(12)] public int State;
+        [FieldOffset(16)] public int Flags;
+    }
+
     [SupportedOSPlatform("windows")]
     void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
@@ -74,6 +94,11 @@ public sealed partial class ScreenLockWatcher : IDisposable
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
     }
+
+    [LibraryImport("wtsapi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool WTSQuerySessionInformationW(nint server, int session, int infoClass, out SessionInfo* buffer, out int size);
+    [LibraryImport("wtsapi32")] private static unsafe partial void WTSFreeMemory(void* buffer);
 
     const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";

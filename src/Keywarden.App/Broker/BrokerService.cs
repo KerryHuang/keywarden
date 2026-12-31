@@ -13,8 +13,9 @@ public sealed record ApprovalRequest(string Source, UseRequest Use, bool CanReme
 public interface IApprover
 {
     Task<ApprovalAnswer> AskAsync(ApprovalRequest request, CancellationToken cancel);
-    /// <summary>請使用者解鎖主視窗；沒有解鎖時回傳 false。</summary>
-    Task<bool> RequestUnlockAsync(string source, CancellationToken cancel);
+    /// <summary>請使用者解鎖；沒有解鎖時回傳 false。</summary>
+    /// <param name="source">要使用帳密的程式；null 表示只要列出名稱。</param>
+    Task<bool> RequestUnlockAsync(string? source, CancellationToken cancel);
 }
 
 public sealed record Grant(UseRequest Request, DateTimeOffset Until);
@@ -98,7 +99,7 @@ public sealed class BrokerService
             {
                 reply = message switch
                 {
-                    ListCredentials list => await ListAsync(list),
+                    ListCredentials list => await ListAsync(list, cancel),
                     RunCommand run => new Exited(await RunAsync(run, send, cancel)),
                     _ => new Failed(BrokerError.Invalid, T("不支援的要求")),
                 };
@@ -110,9 +111,10 @@ public sealed class BrokerService
         finally { _active--; }
     }
 
-    async Task<ServerMessage> ListAsync(ListCredentials list)
+    async Task<ServerMessage> ListAsync(ListCredentials list, CancellationToken cancel)
     {
-        var data = await _vault.ReadAsync() ?? throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，請先解鎖"));
+        // 沒有開 Hello 時立即回報，不為了列清單要使用者輸入主密碼
+        var data = (_vault.HelloEnabled ? await TryReadOrUnlockAsync(null, cancel) : await _vault.ReadAsync()) ?? throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，請先解鎖"));
         if (list.Environment is { } wanted && !data.Environments.Any(e => Same(e.Name, wanted)))
             throw new Refused(BrokerError.NotFound, T("沒有「{0}」這個環境，可用的有：{1}", wanted, string.Join(T("、"), data.EnvironmentNames)));
         return new CredentialList([.. data.Entries.Where(e => list.Environment is null || Same(e.Environment, list.Environment))
@@ -216,11 +218,13 @@ public sealed class BrokerService
         finally { _vault.LockRequested -= OnLock; }
     }
 
-    async Task<VaultData> ReadOrUnlockAsync(string source, CancellationToken cancel)
+    async Task<VaultData> ReadOrUnlockAsync(string source, CancellationToken cancel) =>
+        await TryReadOrUnlockAsync(source, cancel) ?? throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，沒有執行"));
+
+    async Task<VaultData?> TryReadOrUnlockAsync(string? source, CancellationToken cancel)
     {
         if (await _vault.ReadAsync() is { } data) return data;
-        if (_vault.State == VaultState.Locked && await _approver.RequestUnlockAsync(source, cancel) && await _vault.ReadAsync() is { } unlocked) return unlocked;
-        throw new Refused(BrokerError.Locked, T("keywarden 已上鎖，沒有執行"));
+        return _vault.State == VaultState.Locked && await _approver.RequestUnlockAsync(source, cancel) ? await _vault.ReadAsync() : null;
     }
 
     static CredentialEntry Find(VaultData data, string wanted)
